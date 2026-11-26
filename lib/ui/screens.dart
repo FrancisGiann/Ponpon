@@ -515,7 +515,7 @@ class TodayPage extends StatelessWidget {
               ],
               HomeBalances(app: app),
               const SizedBox(height: 10),
-              SafeToSpendCard(app: app),
+              UpcomingBillsCard(app: app),
               const SizedBox(height: 20),
               PrimaryButton(
                 'Add an entry',
@@ -781,7 +781,7 @@ class TodayPage extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: SafeToSpendCard(app: app),
+          child: UpcomingBillsCard(app: app),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 9, 12, 0),

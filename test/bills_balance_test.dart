@@ -101,111 +101,95 @@ void main() {
     expect(bill.copy(startDate: '2027-01-31').occurrence(1), '2027-02-28');
   });
 
-  test(
-    'Safe to spend counts overdue and horizon occurrences in local dates',
-    () {
-      final weekly = billWithId(
-        bill.copy(
-          name: 'Weekly',
-          centavos: 1000,
-          startDate: '2026-10-05',
-          frequency: BillFrequency.weekly,
-          remind: false,
-        ),
-        'weekly',
-      );
-      final dueToday = billWithId(
-        bill.copy(
-          name: 'Today',
-          centavos: 5000,
-          startDate: '2026-10-19',
-          frequency: BillFrequency.monthly,
-          remind: false,
-        ),
-        'today',
-      );
-      final limited = billWithId(
-        bill.copy(
-          name: 'Limited',
-          centavos: 2000,
-          startDate: '2026-10-20',
-          frequency: BillFrequency.weekly,
-          remind: false,
-        ),
-        'limited',
-        paymentCount: 2,
-      );
-      final paused = billWithId(weekly, 'paused', enabled: false);
-      final removed = Bill(
-        id: 'removed',
-        name: weekly.name,
-        centavos: weekly.centavos,
-        startDate: weekly.startDate,
-        frequency: weekly.frequency,
-        enabled: false,
-        deletedAt: 2,
-      );
-      final completed = billWithId(weekly, 'completed', paymentCount: 2);
-      var ledger = fixture().copy(
-        bills: [weekly, dueToday, limited, paused, removed, completed],
-      );
-      ledger = ledger.put(billPayment(weekly, '2026-10-12', Wallet.cash));
-      ledger = ledger.put(billPayment(completed, '2026-10-05', Wallet.cash));
-      ledger = ledger.put(billPayment(completed, '2026-10-12', Wallet.cash));
-
-      final summary = ledger.safeToSpend(DateTime(2026, 10, 19, 23, 59));
-      expect(dayKey(summary.throughDate), '2026-10-26');
-      expect(summary.activeWalletCount, 2);
-      expect(summary.walletBalanceCentavos, 27000);
-      expect(summary.duePaymentCount, 5);
-      expect(summary.dueCentavos, 10000);
-      expect(summary.safeCentavos, 17000);
-      expect(
-        {
-          for (var i = 0; i < summary.duePaymentCount; i++)
-            summary.occurrenceAt(i).dueDate,
-        },
-        {'2026-10-05', '2026-10-19', '2026-10-20', '2026-10-26'},
-      );
-      expect(
-        summary.dueBills.map((group) => group.bill.id),
-        isNot(contains('paused')),
-      );
-      expect(
-        summary.dueBills.map((group) => group.bill.id),
-        isNot(contains('removed')),
-      );
-      expect(
-        summary.dueBills.map((group) => group.bill.id),
-        isNot(contains('completed')),
-      );
-    },
-  );
-
-  test(
-    'Safe to spend uses calendar-day horizon and reports missing wallets',
-    () {
-      final bill = const Bill(
-        id: 'dst_weekly',
+  test('Upcoming bills include overdue and next-seven-day occurrences', () {
+    final weekly = billWithId(
+      bill.copy(
         name: 'Weekly',
-        centavos: 1,
-        startDate: '2026-03-07',
+        centavos: 1000,
+        startDate: '2026-10-05',
         frequency: BillFrequency.weekly,
-      );
-      final ledger = Ledger.empty().copy(
-        wallets: [
-          for (final wallet in Wallet.values) wallet.copy(archived: true),
-        ],
-        bills: [bill],
-      );
-      final summary = ledger.safeToSpend(DateTime(2026, 3, 7, 23, 59));
-      expect(dayKey(summary.throughDate), '2026-03-14');
-      expect(summary.duePaymentCount, 2);
-      expect(summary.dueCentavos, 2);
-      expect(summary.safeCentavos, isNull);
-      expect(summary.activeWalletCount, 0);
-    },
-  );
+        remind: false,
+      ),
+      'weekly',
+    );
+    final dueToday = billWithId(
+      bill.copy(
+        name: 'Today',
+        centavos: 5000,
+        startDate: '2026-10-19',
+        frequency: BillFrequency.monthly,
+        remind: false,
+      ),
+      'today',
+    );
+    final limited = billWithId(
+      bill.copy(
+        name: 'Limited',
+        centavos: 2000,
+        startDate: '2026-10-20',
+        frequency: BillFrequency.weekly,
+        remind: false,
+      ),
+      'limited',
+      paymentCount: 2,
+    );
+    final paused = billWithId(weekly, 'paused', enabled: false);
+    final removed = Bill(
+      id: 'removed',
+      name: weekly.name,
+      centavos: weekly.centavos,
+      startDate: weekly.startDate,
+      frequency: weekly.frequency,
+      enabled: false,
+      deletedAt: 2,
+    );
+    final completed = billWithId(weekly, 'completed', paymentCount: 2);
+    var ledger = fixture().copy(
+      bills: [weekly, dueToday, limited, paused, removed, completed],
+    );
+    ledger = ledger.put(billPayment(weekly, '2026-10-12', Wallet.cash));
+    ledger = ledger.put(billPayment(completed, '2026-10-05', Wallet.cash));
+    ledger = ledger.put(billPayment(completed, '2026-10-12', Wallet.cash));
+
+    final summary = ledger.upcomingBills(DateTime(2026, 10, 19, 23, 59));
+    expect(dayKey(summary.throughDate), '2026-10-26');
+    expect(summary.duePaymentCount, 5);
+    expect(summary.nearestDueDate, '2026-10-05');
+    expect(
+      {
+        for (var i = 0; i < summary.duePaymentCount; i++)
+          summary.occurrenceAt(i).dueDate,
+      },
+      {'2026-10-05', '2026-10-19', '2026-10-20', '2026-10-26'},
+    );
+    expect(
+      summary.dueBills.map((group) => group.bill.id),
+      isNot(contains('paused')),
+    );
+    expect(
+      summary.dueBills.map((group) => group.bill.id),
+      isNot(contains('removed')),
+    );
+    expect(
+      summary.dueBills.map((group) => group.bill.id),
+      isNot(contains('completed')),
+    );
+  });
+
+  test('Upcoming bill dates use a local calendar-day horizon', () {
+    final bill = const Bill(
+      id: 'dst_weekly',
+      name: 'Weekly',
+      centavos: 1,
+      startDate: '2026-03-07',
+      frequency: BillFrequency.weekly,
+    );
+    final ledger = Ledger.empty().copy(bills: [bill]);
+    final summary = ledger.upcomingBills(DateTime(2026, 3, 7, 23, 59));
+    expect(dayKey(summary.throughDate), '2026-03-14');
+    expect(summary.duePaymentCount, 2);
+    expect(summary.nearestDueDate, '2026-03-07');
+  });
 
   test('Weekly, yearly and one-time dates preserve calendar recurrence', () {
     expect(

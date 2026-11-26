@@ -26,6 +26,32 @@ Widget launch(AppController app, Widget page) => PocketApp(
   ),
 );
 
+Future<void> verifyEmptyUpcomingBillsAddAction(
+  WidgetTester tester,
+  VisualStyle style,
+) async {
+  configure(tester, const Size(320, 640), scale: 1.5);
+  final base = data.fixture();
+  final app = data.controller(
+    base.copy(preferences: base.preferences.copy(visualStyle: style)),
+  );
+  await tester.pumpWidget(launch(app, UpcomingBillsCard(app: app)));
+  await tester.tap(find.text('Open feature'));
+  await tester.pumpAndSettle();
+  expect(find.byKey(const ValueKey('upcoming-bills-details')), findsNothing);
+  expect(find.byKey(const ValueKey('upcoming-bills-card')), findsNothing);
+  expect(find.text('Upcoming bills'), findsNothing);
+  expect(find.textContaining('No bill payments due'), findsNothing);
+  expect(find.byKey(const ValueKey('upcoming-bills-add')), findsOneWidget);
+  expect(tester.takeException(), isNull);
+
+  await tester.tap(find.byKey(const ValueKey('upcoming-bills-add')));
+  await tester.pumpAndSettle();
+  expect(find.byType(BillEditorPage), findsOneWidget);
+  expect(find.text('Add bill'), findsOneWidget);
+  expect(tester.takeException(), isNull);
+}
+
 void main() {
   setUpAll(loadFonts);
 
@@ -48,7 +74,7 @@ void main() {
   );
 
   testWidgets(
-    'Safe to spend shows reserved dates, breakdown, and direct routes',
+    'Upcoming bills shows date summary, payment breakdown, and bills route',
     (tester) async {
       configure(tester, const Size(320, 640), scale: 1.5);
       final weekly = data.bill.copy(
@@ -56,28 +82,29 @@ void main() {
         frequency: BillFrequency.weekly,
       );
       final app = data.controller(data.fixture().copy(bills: [weekly]));
-      await tester.pumpWidget(launch(app, SafeToSpendCard(app: app)));
+      await tester.pumpWidget(launch(app, UpcomingBillsCard(app: app)));
       await tester.tap(find.text('Open feature'));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('safe-to-spend-card')), findsOneWidget);
-      expect(find.text('₱100.00'), findsOneWidget);
+      expect(find.byKey(const ValueKey('upcoming-bills-card')), findsOneWidget);
+      expect(find.text('Safe to spend'), findsNothing);
       expect(
-        find.textContaining('₱200.00 set aside for 4 due or overdue'),
+        find.textContaining('4 unpaid payments through 26 Oct 2026'),
         findsOneWidget,
       );
+      expect(find.textContaining('oldest overdue 5 Oct 2026'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      await tester.tap(find.byKey(const ValueKey('safe-to-spend-details')));
+      await tester.tap(find.byKey(const ValueKey('upcoming-bills-details')));
       await tester.pumpAndSettle();
       expect(
-        find.byKey(const ValueKey('safe-to-spend-breakdown')),
+        find.byKey(const ValueKey('upcoming-bills-breakdown')),
         findsOneWidget,
       );
       expect(
         tester
             .widget<ListView>(
-              find.byKey(const ValueKey('safe-to-spend-breakdown')),
+              find.byKey(const ValueKey('upcoming-bills-breakdown')),
             )
             .childrenDelegate
             .estimatedChildCount,
@@ -138,27 +165,14 @@ void main() {
   );
 
   testWidgets(
-    'No-due Safe to spend card stays compact and has no fake amount',
-    (tester) async {
-      configure(tester, const Size(320, 640), scale: 1.5);
-      final app = data.controller(data.fixture());
-      await tester.pumpWidget(launch(app, SafeToSpendCard(app: app)));
-      await tester.tap(find.text('Open feature'));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('safe-to-spend-details')), findsNothing);
-      expect(find.text('₱300.00'), findsOneWidget);
-      expect(
-        find.textContaining('No unpaid bill payments due'),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
+    'No-due standard state keeps only compact Add bill',
+    (tester) => verifyEmptyUpcomingBillsAddAction(tester, VisualStyle.original),
+  );
 
-      await tester.tap(find.byKey(const ValueKey('safe-to-spend-add-bill')));
-      await tester.pumpAndSettle();
-      expect(find.byType(BillEditorPage), findsOneWidget);
-      expect(find.text('Add bill'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
+  testWidgets(
+    'No-due Adventure state keeps only compact Add bill',
+    (tester) =>
+        verifyEmptyUpcomingBillsAddAction(tester, VisualStyle.adventure),
   );
 
   testWidgets(

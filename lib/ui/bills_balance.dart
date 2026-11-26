@@ -17,36 +17,62 @@ Future<void> showBillSchedule(
   builder: (_) => _BillScheduleSheet(bill: bill, ledger: ledger, now: now),
 );
 
-Future<void> showSafeToSpendDetails(
+Future<void> showUpcomingBillsDetails(
   BuildContext context,
   AppController app,
-  SafeToSpendSummary summary,
+  UpcomingBillsSummary summary,
 ) => showPocketSheet<void>(
   context: context,
-  builder: (_) => _SafeToSpendSheet(app: app, summary: summary),
+  builder: (_) => _UpcomingBillsSheet(app: app, summary: summary),
 );
 
-class SafeToSpendCard extends StatelessWidget {
-  const SafeToSpendCard({super.key, required this.app});
+class UpcomingBillsCard extends StatelessWidget {
+  const UpcomingBillsCard({super.key, required this.app});
   final AppController app;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    final summary = app.ledger.safeToSpend(app.clock());
+    final summary = app.ledger.upcomingBills(app.clock());
     final nearest = summary.nearestDueDate;
-    final dueSubtitle = summary.duePaymentCount == 0
-        ? 'No unpaid bill payments due through ${shortDate(dayKey(summary.throughDate))}.'
-        : '${money(summary.dueCentavos)} set aside for ${summary.duePaymentCount} due or overdue ${summary.duePaymentCount == 1 ? 'payment' : 'payments'} · ${nearest == null
-              ? ''
-              : nearest.compareTo(dayKey(app.clock())) < 0
-              ? 'oldest overdue'
-              : 'next due'} ${nearest == null ? '' : shortDate(nearest)}';
-    final subtitle = summary.activeWalletCount == 0
-        ? 'No active wallets · $dueSubtitle'
-        : dueSubtitle;
+    final through = shortDate(dayKey(summary.throughDate));
+    final addBillButton = Press(
+      key: const ValueKey('upcoming-bills-add'),
+      label: 'Add bill',
+      onPressed: app.busy
+          ? null
+          : () => pushPocket<void>(context, BillEditorPage(app: app)),
+      color: p.adventure ? null : p.tint,
+      radius: p.controlCorner(24),
+      raised: p.adventure,
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            CupertinoIcons.add,
+            size: 15,
+            color: p.adventure ? p.ink : p.accent,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            'Add bill',
+            style: textStyle(
+              context,
+              size: 13,
+              color: p.adventure ? p.ink : p.accent,
+            ),
+          ),
+        ],
+      ),
+    );
+    if (summary.duePaymentCount == 0) {
+      return Align(alignment: Alignment.centerLeft, child: addBillButton);
+    }
+    final subtitle =
+        '${summary.duePaymentCount} unpaid ${summary.duePaymentCount == 1 ? 'payment' : 'payments'} through $through · ${nearest != null && nearest.compareTo(dayKey(app.clock())) < 0 ? 'oldest overdue' : 'next due'} ${nearest == null ? '' : shortDate(nearest)}';
     final cardContent = Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 12, 11),
+      padding: const EdgeInsets.fromLTRB(14, 10, 12, 9),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -56,79 +82,30 @@ class SafeToSpendCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Safe to spend',
+                  'Upcoming bills',
                   style: textStyle(context, size: 16, weight: FontWeight.w700),
                 ),
               ),
-              Press(
-                key: const ValueKey('safe-to-spend-add-bill'),
-                label: 'Add bill',
-                onPressed: app.busy
-                    ? null
-                    : () => pushPocket<void>(context, BillEditorPage(app: app)),
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(CupertinoIcons.add, size: 15, color: p.accent),
-                    const SizedBox(width: 3),
-                    Text(
-                      'Add bill',
-                      style: textStyle(context, size: 13, color: p.accent),
-                    ),
-                  ],
-                ),
-              ),
+              addBillButton,
             ],
           ),
           const SizedBox(height: 1),
-          Semantics(
-            key: const ValueKey('safe-to-spend-amount-semantics'),
-            label: summary.safeCentavos == null
-                ? 'No active wallets'
-                : summary.safeCentavos! < 0
-                ? 'Shortfall ${money(summary.safeCentavos!.abs())}'
-                : money(summary.safeCentavos!),
-            child: ExcludeSemantics(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  summary.safeCentavos == null
-                      ? '—'
-                      : money(summary.safeCentavos!),
-                  key: const ValueKey('safe-to-spend-amount'),
-                  maxLines: 1,
-                  style: textStyle(
-                    context,
-                    size: 28,
-                    weight: FontWeight.w700,
-                    tabular: true,
-                    color: (summary.safeCentavos ?? 0) < 0 ? p.danger : p.ink,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 2),
           Text(
-            summary.safeCentavos != null && summary.safeCentavos! < 0
-                ? 'Shortfall after scheduled bills · $subtitle'
-                : subtitle,
-            key: const ValueKey('safe-to-spend-subtitle'),
+            subtitle,
+            key: const ValueKey('upcoming-bills-subtitle'),
             style: textStyle(context, size: 12, color: p.secondary),
           ),
           if (summary.duePaymentCount > 0)
             Press(
-              key: const ValueKey('safe-to-spend-details'),
-              label: 'View safe to spend breakdown',
-              onPressed: () => showSafeToSpendDetails(context, app, summary),
-              padding: const EdgeInsets.only(top: 6, bottom: 1),
+              key: const ValueKey('upcoming-bills-details'),
+              label: 'View upcoming bill dates',
+              onPressed: () => showUpcomingBillsDetails(context, app, summary),
+              padding: const EdgeInsets.only(top: 4, bottom: 0),
               child: Row(
                 children: [
                   Expanded(
                     child: Text(
-                      'View breakdown',
+                      'View due dates',
                       style: textStyle(context, size: 13, color: p.accent),
                     ),
                   ),
@@ -141,77 +118,50 @@ class SafeToSpendCard extends StatelessWidget {
     );
     if (p.adventure) {
       return PixelFrame(
-        key: const ValueKey('safe-to-spend-card'),
+        key: const ValueKey('upcoming-bills-card'),
         fillColor: p.surface,
         child: cardContent,
       );
     }
     return Surface(
-      key: const ValueKey('safe-to-spend-card'),
+      key: const ValueKey('upcoming-bills-card'),
       padding: EdgeInsets.zero,
       child: cardContent,
     );
   }
 }
 
-class _SafeToSpendSheet extends StatelessWidget {
-  const _SafeToSpendSheet({required this.app, required this.summary});
+class _UpcomingBillsSheet extends StatelessWidget {
+  const _UpcomingBillsSheet({required this.app, required this.summary});
   final AppController app;
-  final SafeToSpendSummary summary;
+  final UpcomingBillsSummary summary;
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.of(context);
     return SheetFrame(
-      title: 'Safe to spend',
-      subtitle: 'Bills due through ${shortDate(dayKey(summary.throughDate))}',
+      title: 'Upcoming bills',
+      subtitle:
+          'Due through ${shortDate(dayKey(summary.throughDate))} · overdue included',
       height: 660,
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-            child: Surface(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    summary.safeCentavos == null
-                        ? 'No active wallets'
-                        : summary.safeCentavos! < 0
-                        ? 'Shortfall ${money(summary.safeCentavos!.abs())}'
-                        : money(summary.safeCentavos!),
-                    key: const ValueKey('safe-to-spend-sheet-amount'),
-                    style: textStyle(
-                      context,
-                      size: 26,
-                      weight: FontWeight.w700,
-                      tabular: true,
-                      color: (summary.safeCentavos ?? 0) < 0 ? p.danger : p.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${money(summary.walletBalanceCentavos)} active wallet balance · ${money(summary.dueCentavos)} scheduled',
-                    style: textStyle(context, size: 12, color: p.secondary),
-                  ),
-                ],
-              ),
-            ),
-          ),
           if (summary.duePaymentCount == 0)
             Expanded(
               child: Center(
                 child: Text(
                   'No unpaid bill payments in this date range.',
-                  style: textStyle(context, size: 14, color: p.secondary),
+                  style: textStyle(
+                    context,
+                    size: 14,
+                    color: Palette.of(context).secondary,
+                  ),
                 ),
               ),
             )
           else
             Expanded(
               child: ListView.builder(
-                key: const ValueKey('safe-to-spend-breakdown'),
+                key: const ValueKey('upcoming-bills-breakdown'),
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
                 itemCount: summary.duePaymentCount,
                 itemBuilder: (context, index) {

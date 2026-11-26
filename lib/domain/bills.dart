@@ -219,7 +219,6 @@ class BillDueGroup {
   final int lastDueIndex;
   final List<int> paidIndices;
   int get unpaidCount => lastDueIndex + 1 - paidIndices.length;
-  int get totalCentavos => bill.centavos * unpaidCount;
 
   String dueDateAt(int unpaidIndex) {
     if (unpaidIndex < 0 || unpaidIndex >= unpaidCount) {
@@ -261,23 +260,16 @@ class BillDueOccurrence {
   int get centavos => bill.centavos;
 }
 
-class SafeToSpendSummary {
-  SafeToSpendSummary({
-    required this.activeWalletCount,
-    required this.walletBalanceCentavos,
+class UpcomingBillsSummary {
+  UpcomingBillsSummary({
     required this.throughDate,
     required List<BillDueGroup> dueBills,
   }) : dueBills = List.unmodifiable(dueBills);
 
-  final int activeWalletCount, walletBalanceCentavos;
   final DateTime throughDate;
   final List<BillDueGroup> dueBills;
   int get duePaymentCount =>
       dueBills.fold(0, (sum, group) => sum + group.unpaidCount);
-  int get dueCentavos =>
-      dueBills.fold(0, (sum, group) => sum + group.totalCentavos);
-  int? get safeCentavos =>
-      activeWalletCount == 0 ? null : walletBalanceCentavos - dueCentavos;
   String? get nearestDueDate =>
       dueBills.isEmpty ? null : dueBills.first.dueDateAt(0);
 
@@ -299,8 +291,8 @@ class SafeToSpendSummary {
   }
 }
 
-extension SafeToSpend on Ledger {
-  SafeToSpendSummary safeToSpend(DateTime now) {
+extension UpcomingBills on Ledger {
+  UpcomingBillsSummary upcomingBills(DateTime now) {
     final local = now.toLocal();
     final today = DateTime(local.year, local.month, local.day);
     final through = DateTime(today.year, today.month, today.day + 7);
@@ -328,12 +320,7 @@ extension SafeToSpend on Ledger {
       final date = a.dueDateAt(0).compareTo(b.dueDateAt(0));
       return date != 0 ? date : a.bill.id.compareTo(b.bill.id);
     });
-    return SafeToSpendSummary(
-      activeWalletCount: availableWallets.length,
-      walletBalanceCentavos: activeWalletBalance,
-      throughDate: through,
-      dueBills: dueBills,
-    );
+    return UpcomingBillsSummary(throughDate: through, dueBills: dueBills);
   }
 }
 
