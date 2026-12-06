@@ -121,21 +121,10 @@ void main() {
           )
           .first;
       final scope = find.textContaining('for Today and home-screen widgets');
-      await tester.scrollUntilVisible(
-        scope,
-        300,
-        scrollable: categoriesScroll,
-      );
-      expect(
-        scope,
-        findsOneWidget,
-      );
+      await tester.scrollUntilVisible(scope, 300, scrollable: categoriesScroll);
+      expect(scope, findsOneWidget);
       final food = find.bySemanticsLabel('Food as a quick category');
-      await tester.scrollUntilVisible(
-        food,
-        300,
-        scrollable: categoriesScroll,
-      );
+      await tester.scrollUntilVisible(food, 300, scrollable: categoriesScroll);
       await tester.tap(food);
       await tester.pumpAndSettle();
       expect(app.ledger.preferences.widgetCategories, ['food']);
@@ -258,7 +247,7 @@ void main() {
     },
   );
   testWidgets(
-    'Direct selection does not hide balances; breakdown exposes all active wallets',
+    'Selecting a wallet opens scoped details without changing balances',
     (tester) async {
       configure(tester, const Size(390, 844));
       final app = fixture(
@@ -281,14 +270,184 @@ void main() {
       await tester.ensureVisible(last);
       await tester.pumpAndSettle();
       expect(last.hitTestable(), findsOneWidget);
-      expect(tester.widget<Press>(last).label, endsWith('Manage wallets.'));
+      expect(tester.widget<Press>(last).label, endsWith('Manage Wallet 19.'));
       expect(app.ledger.encode(), before);
       await tester.tap(last);
       await tester.pumpAndSettle();
       expect(find.byType(WalletsPage), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('wallet-open-manage-wallet_19')),
+        findsNothing,
+      );
+      await tester.ensureVisible(find.text('Check balance'));
+      await tester.tap(find.text('Check balance'));
+      await tester.pumpAndSettle();
+      final comparison = tester.widget<BalanceCheckPage>(
+        find.byType(BalanceCheckPage),
+      );
+      expect(comparison.wallet.id, 'wallet_19');
       expect(app.ledger.encode(), before);
       expect(tester.takeException(), isNull);
       semantics.dispose();
+    },
+  );
+
+  for (final style in [VisualStyle.original, VisualStyle.adventure]) {
+    testWidgets('Today opens the chosen $style wallet with scoped comparison', (
+      tester,
+    ) async {
+      configure(tester, const Size(390, 844));
+      const mariBank = Wallet(
+        id: 'mari',
+        label: 'MariBank',
+        icon: 'bank',
+        color: 'green',
+      );
+      final base = synthetic(populated: false);
+      final app = fixture(
+        base.copy(
+          wallets: [...Wallet.values, mariBank],
+          openings: {Wallet.cash: 0, Wallet.gcash: 0, mariBank: 81250},
+          preferences: base.preferences.copy(visualStyle: style),
+        ),
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(PocketApp(controller: app));
+      await tester.pumpAndSettle();
+
+      if (style == VisualStyle.adventure) {
+        await tester.tap(find.byKey(const ValueKey('adventure-wallet-action')));
+      } else {
+        await tester.tap(find.byKey(const ValueKey('home-view-wallets')));
+      }
+      await tester.pumpAndSettle();
+      final mariRow = find.descendant(
+        of: find.byType(SheetFrame),
+        matching: find.byKey(const ValueKey('home-wallet-mari')),
+      );
+      expect(mariRow, findsOneWidget);
+      expect(tester.widget<Press>(mariRow).label, contains('Manage MariBank.'));
+      await tester.tap(mariRow);
+      await tester.pumpAndSettle();
+
+      final details = tester.widgetList<WalletsPage>(find.byType(WalletsPage));
+      expect(details.single.wallet?.id, 'mari');
+      expect(find.text('MariBank'), findsWidgets);
+      await tester.ensureVisible(find.text('Check balance'));
+      expect(find.text('Check balance'), findsOneWidget);
+      await tester.tap(find.text('Check balance'));
+      await tester.pumpAndSettle();
+      final comparison = tester.widget<BalanceCheckPage>(
+        find.byType(BalanceCheckPage),
+      );
+      expect(comparison.wallet.id, 'mari');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
+    'Generic wallet management stays complete and selection is scoped',
+    (tester) async {
+      configure(tester, const Size(390, 844));
+      const mariBank = Wallet(
+        id: 'mari',
+        label: 'MariBank',
+        icon: 'bank',
+        color: 'green',
+      );
+      final base = synthetic(populated: false);
+      final app = fixture(
+        base.copy(
+          wallets: [...Wallet.values, mariBank],
+          openings: {Wallet.cash: 0, Wallet.gcash: 0, mariBank: 81250},
+        ),
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(PocketApp(controller: app));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('home-view-wallets')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Manage wallets'));
+      await tester.pumpAndSettle();
+
+      final pages = find.byType(WalletsPage);
+      expect(tester.widget<WalletsPage>(pages).wallet, isNull);
+      expect(
+        find.byKey(const ValueKey('wallet-open-manage-cash')),
+        findsOneWidget,
+      );
+      final gcashCard = find.byKey(const ValueKey('wallet-open-manage-gcash'));
+      await tester.scrollUntilVisible(
+        gcashCard,
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(gcashCard, findsOneWidget);
+      final mariCard = find.byKey(const ValueKey('wallet-open-manage-mari'));
+      await tester.scrollUntilVisible(
+        mariCard,
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(mariCard, findsOneWidget);
+      await tester.tap(mariCard);
+      await tester.pumpAndSettle();
+      final allPages = tester.widgetList<WalletsPage>(find.byType(WalletsPage));
+      expect(allPages.last.wallet?.id, 'mari');
+      await tester.ensureVisible(find.text('Check balance'));
+      await tester.tap(find.text('Check balance'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<BalanceCheckPage>(find.byType(BalanceCheckPage))
+            .wallet
+            .id,
+        'mari',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Scoped wallet shows unavailable state if that wallet is archived',
+    (tester) async {
+      configure(tester, const Size(390, 844));
+      const mariBank = Wallet(
+        id: 'mari',
+        label: 'MariBank',
+        icon: 'bank',
+        color: 'green',
+      );
+      final base = synthetic(populated: false);
+      final app = fixture(base.copy(wallets: [...Wallet.values, mariBank]));
+      addTearDown(app.dispose);
+      await tester.pumpWidget(
+        PocketApp(
+          controller: app,
+          testHome: WalletsPage(app: app, wallet: mariBank),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(await app.removeWallet(mariBank), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('Wallet unavailable'), findsWidgets);
+      expect(
+        find.byKey(const ValueKey('wallet-open-manage-cash')),
+        findsNothing,
+      );
+      expect(find.text('Manage all wallets'), findsOneWidget);
+      await tester.tap(find.text('Manage all wallets'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<WalletsPage>(find.byType(WalletsPage)).wallet,
+        isNull,
+      );
+      expect(
+        find.byKey(const ValueKey('wallet-open-manage-cash')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     },
   );
   testWidgets(

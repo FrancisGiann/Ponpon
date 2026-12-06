@@ -1377,11 +1377,14 @@ class HomeBalances extends StatelessWidget {
                     HomeWalletBalanceRow(
                       app: app,
                       wallet: wallets[i],
-                      actionLabel: 'Manage wallets',
+                      actionLabel: 'Manage ${wallets[i].label}',
                       last: i == wallets.length - 1,
                       onTap: () {
                         Navigator.pop(ctx);
-                        pushPocket<void>(context, WalletsPage(app: app));
+                        pushPocket<void>(
+                          context,
+                          WalletsPage(app: app, wallet: wallets[i]),
+                        );
                       },
                     ),
                 ],
@@ -1537,7 +1540,11 @@ class HomeBalances extends StatelessWidget {
               app: app,
               wallet: visible[i],
               last: i == visible.length - 1,
-              onTap: () => showWallets(context),
+              actionLabel: 'Manage ${visible[i].label}',
+              onTap: () => pushPocket<void>(
+                context,
+                WalletsPage(app: app, wallet: visible[i]),
+              ),
             ),
           ],
         ],
@@ -3266,8 +3273,9 @@ class EntryFact extends StatelessWidget {
 }
 
 class WalletsPage extends StatefulWidget {
-  const WalletsPage({super.key, required this.app});
+  const WalletsPage({super.key, required this.app, this.wallet});
   final AppController app;
+  final Wallet? wallet;
   @override
   State<WalletsPage> createState() => _WalletsPageState();
 }
@@ -3302,8 +3310,18 @@ class _WalletsPageState extends State<WalletsPage> {
     animation: widget.app,
     builder: (context, _) {
       final p = Palette.of(context);
+      final activeWallets = widget.app.ledger.availableWallets;
+      final isScoped = widget.wallet != null;
+      final scopedWallet = isScoped
+          ? activeWallets
+                .where((wallet) => wallet.id == widget.wallet!.id)
+                .firstOrNull
+          : null;
+      final displayedWallets = isScoped
+          ? (scopedWallet == null ? <Wallet>[] : [scopedWallet])
+          : activeWallets;
       return PocketPage(
-        'Wallets',
+        scopedWallet?.label ?? (isScoped ? 'Wallet unavailable' : 'Wallets'),
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
@@ -3317,63 +3335,106 @@ class _WalletsPageState extends State<WalletsPage> {
               style: textStyle(context, size: 14, color: p.secondary),
             ),
             const SizedBox(height: 24),
-            Surface(
-              padding: EdgeInsets.zero,
-              child: GroupRow(
-                'Direct entry buttons',
-                subtitle:
-                    '${widget.app.ledger.quickWallets.length} selected · choose and arrange',
-                icon: CupertinoIcons.square_grid_2x2,
-                last: true,
-                onTap: () => pushPocket<void>(
-                  context,
-                  DirectEntryButtonsPage(app: widget.app),
+            if (isScoped) ...[
+              Surface(
+                padding: EdgeInsets.zero,
+                child: GroupRow(
+                  'Manage all wallets',
+                  subtitle:
+                      'Return to the complete wallet list and shared settings',
+                  icon: CupertinoIcons.square_stack,
+                  last: true,
+                  onTap: () =>
+                      pushPocket<void>(context, WalletsPage(app: widget.app)),
                 ),
               ),
-            ),
+              const SizedBox(height: 18),
+            ],
+            if (!isScoped)
+              Surface(
+                padding: EdgeInsets.zero,
+                child: GroupRow(
+                  'Direct entry buttons',
+                  subtitle:
+                      '${widget.app.ledger.quickWallets.length} selected · choose and arrange',
+                  icon: CupertinoIcons.square_grid_2x2,
+                  last: true,
+                  onTap: () => pushPocket<void>(
+                    context,
+                    DirectEntryButtonsPage(app: widget.app),
+                  ),
+                ),
+              ),
             const SizedBox(height: 24),
-            if (widget.app.ledger.availableWallets.isEmpty)
+            if (isScoped && scopedWallet == null)
+              const QuietMessage(
+                'Wallet unavailable',
+                'This wallet is no longer active. Open all wallets to manage or restore it.',
+              )
+            else if (displayedWallets.isEmpty)
               const QuietMessage(
                 'No active wallets',
                 'Add a wallet or restore one from Hidden wallets to record an entry.',
               ),
-            for (final wallet in widget.app.ledger.availableWallets) ...[
+            for (final wallet in displayedWallets) ...[
               Builder(
                 builder: (context) {
                   final calc = widget.app.ledger.calculate(wallet);
+                  final summary = Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          wallet.label,
+                          style: textStyle(
+                            context,
+                            size: 20,
+                            weight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          money(calc.balance),
+                          style: textStyle(
+                            context,
+                            size: 24,
+                            weight: FontWeight.w600,
+                            tabular: true,
+                          ),
+                        ),
+                      ),
+                      if (!isScoped) ...[
+                        const SizedBox(width: 6),
+                        Icon(
+                          CupertinoIcons.chevron_right,
+                          size: 16,
+                          color: p.secondary,
+                        ),
+                      ],
+                    ],
+                  );
+                  final summaryHeader = isScoped
+                      ? Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: summary,
+                        )
+                      : Press(
+                          key: ValueKey('wallet-open-manage-${wallet.id}'),
+                          label: 'Manage ${wallet.label}',
+                          radius: 0,
+                          padding: const EdgeInsets.all(18),
+                          onPressed: () => pushPocket<void>(
+                            context,
+                            WalletsPage(app: widget.app, wallet: wallet),
+                          ),
+                          child: summary,
+                        );
                   return Surface(
                     padding: EdgeInsets.zero,
                     child: Column(
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.all(18),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  wallet.label,
-                                  style: textStyle(
-                                    context,
-                                    size: 20,
-                                    weight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  money(calc.balance),
-                                  style: textStyle(
-                                    context,
-                                    size: 24,
-                                    weight: FontWeight.w600,
-                                    tabular: true,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                        summaryHeader,
                         const Rule(),
                         GroupRow(
                           'Wallet settings',
