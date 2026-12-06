@@ -458,7 +458,7 @@ class _EntryPageState extends State<EntryPage> {
                                               ? (amountBounds.maxHeight - 58)
                                                     .clamp(24.0, 58.0)
                                               : isTransfer
-                                              ? 44
+                                              ? 58
                                               : 96,
                                           child: Row(
                                             mainAxisAlignment:
@@ -492,7 +492,13 @@ class _EntryPageState extends State<EntryPage> {
                                                     ),
                                                     style: textStyle(
                                                       context,
-                                                      size: small ? 54 : 72,
+                                                      size: isTransfer
+                                                          ? small
+                                                                ? 44
+                                                                : 58
+                                                          : small
+                                                          ? 54
+                                                          : 72,
                                                       weight: FontWeight.w500,
                                                       color: p.adventure
                                                           ? adventureHudText
@@ -974,16 +980,29 @@ class _EntryPageState extends State<EntryPage> {
                                       ),
                               )
                             else if (isTransfer)
-                              PrimaryButton(
-                                'Record ${app.ledger.wallet(draft.from)?.label ?? "From"} → ${app.ledger.wallet(draft.to)?.label ?? "To"}',
-                                icon: CupertinoIcons.arrow_right_arrow_left,
-                                onPressed:
-                                    submitting ||
-                                        app.busy ||
-                                        transferPreview?.error != null ||
-                                        transferPreview?.centavos == null
-                                    ? null
-                                    : () => save(draft.from),
+                              Semantics(
+                                label: transferPreview?.canTransfer == true
+                                    ? 'Transfer ${money(transferPreview!.centavos!)} from ${app.ledger.wallet(draft.from)?.label ?? "From"} to ${app.ledger.wallet(draft.to)?.label ?? "To"}'
+                                    : null,
+                                child: PrimaryButton(
+                                  key: const ValueKey('transfer-save-action'),
+                                  transferPreview?.canTransfer == true
+                                      ? 'Transfer ${money(transferPreview!.centavos!)}'
+                                      : transferPreview?.error != null
+                                      ? transferPreview!.error!.startsWith(
+                                              'Not enough',
+                                            )
+                                            ? 'Not enough available'
+                                            : 'Check transfer details'
+                                      : 'Enter transfer amount',
+                                  icon: CupertinoIcons.arrow_right_arrow_left,
+                                  onPressed:
+                                      submitting ||
+                                          app.busy ||
+                                          transferPreview?.canTransfer != true
+                                      ? null
+                                      : () => save(draft.from),
+                                ),
                               )
                             else if (draft.repeatEntry)
                               if (app.ledger.availableWallets.isEmpty)
@@ -1549,257 +1568,387 @@ class _TransferBalances extends StatelessWidget {
     final p = Palette.of(context);
     final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.25;
 
+    Widget heading(String direction, {Widget? trailing, Key? key}) {
+      final label = Text(
+        direction,
+        style: textStyle(
+          context,
+          size: 12,
+          weight: FontWeight.w800,
+          color: p.secondary,
+        ),
+      );
+      if (trailing != null && largeText) {
+        return Column(
+          key: key,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            label,
+            Align(alignment: Alignment.centerRight, child: trailing),
+          ],
+        );
+      }
+      return Row(key: key, children: [label, const Spacer(), ?trailing]);
+    }
+
     Widget picker({
       required Key key,
       required String direction,
       required Wallet wallet,
       required VoidCallback onChoose,
-    }) => Press(
-      key: key,
-      label: 'Transfer $direction ${wallet.label}',
-      color: p.background,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      onPressed: disabled ? null : onChoose,
-      child: Row(
-        children: [
-          Text(
-            '$direction ·',
-            style: textStyle(
-              context,
-              size: 15,
-              weight: FontWeight.w600,
-              color: p.secondary,
+    }) => Container(
+      decoration: BoxDecoration(
+        color: p.background,
+        borderRadius: BorderRadius.circular(p.controlRadius),
+        border: Border.all(color: p.line),
+      ),
+      child: Press(
+        key: key,
+        label:
+            'Choose ${direction.toLowerCase() == 'from' ? 'source' : 'destination'} wallet, ${wallet.label}',
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        onPressed: disabled ? null : onChoose,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(walletIcon(wallet.icon), color: p.accent, size: 18),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    direction.toUpperCase(),
+                    style: textStyle(
+                      context,
+                      size: 10,
+                      weight: FontWeight.w800,
+                      color: p.secondary,
+                    ),
+                  ),
+                ),
+                Icon(
+                  CupertinoIcons.chevron_down,
+                  size: 14,
+                  color: disabled ? p.secondary : p.accent,
+                ),
+              ],
             ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              wallet.label,
-              key: ValueKey('transfer-wallet-${wallet.id}'),
-              softWrap: true,
-              textWidthBasis: TextWidthBasis.parent,
-              style: textStyle(context, size: 18, weight: FontWeight.w600),
+            const SizedBox(height: 2),
+            Row(
+              children: [
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      wallet.label,
+                      key: ValueKey('transfer-wallet-${wallet.id}'),
+                      maxLines: 1,
+                      softWrap: false,
+                      style: textStyle(
+                        context,
+                        size: 18,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-          Icon(
-            CupertinoIcons.chevron_down,
-            size: 16,
-            color: disabled ? p.secondary : p.accent,
-          ),
-        ],
+          ],
+        ),
       ),
     );
 
     Widget balanceValues({
       required Wallet wallet,
+      required bool source,
       required int before,
+      required int available,
       required int? after,
-    }) => Semantics(
-      label:
-          '${wallet.label}. Before ${money(before)}. After ${after == null ? 'unavailable' : money(after)}.',
-      child: ExcludeSemantics(
-        child: LayoutBuilder(
-          builder: (context, bounds) {
-            Widget amount(String value, Key key, {Color? color}) => Text(
+    }) {
+      final sourceEditing = source && before != available;
+      final availableLabel = sourceEditing
+          ? 'Available for replacement'
+          : 'Available now';
+      final semanticLabel = source
+          ? sourceEditing
+                ? '${wallet.label}. Current ${money(before)}. Available for replacement ${money(available)}. After transfer ${after == null ? 'unavailable' : money(after)}.'
+                : '${wallet.label}. $availableLabel ${money(available)}. After transfer ${after == null ? 'unavailable' : money(after)}.'
+          : '${wallet.label}. Current ${money(before)}. After transfer ${after == null ? 'unavailable' : money(after)}.';
+
+      Widget amount(String value, Key key, {bool projected = false}) =>
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
               value,
               key: key,
-              softWrap: false,
+              maxLines: 1,
               style: textStyle(
                 context,
                 size: 18,
                 weight: FontWeight.w700,
-                color: color,
+                color: projected && after != null ? p.accent : p.ink,
                 tabular: true,
               ),
-            );
-            final current = amount(
-              money(before),
-              ValueKey('transfer-before-${wallet.id}'),
-            );
-            final projected = amount(
-              after == null ? '—' : money(after),
-              ValueKey('transfer-after-${wallet.id}'),
-              color: after == null ? p.secondary : p.accent,
-            );
-            if (largeText || bounds.maxWidth < 290) {
-              final labelWidth = largeText ? 82.0 : 58.0;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: labelWidth,
-                        child: Text(
-                          'Before',
-                          style: textStyle(
-                            context,
-                            size: 14,
-                            color: p.secondary,
-                          ),
-                        ),
-                      ),
-                      Expanded(child: current),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: labelWidth,
-                        child: Text(
-                          'After',
-                          style: textStyle(
-                            context,
-                            size: 14,
-                            color: p.secondary,
-                          ),
-                        ),
-                      ),
-                      Expanded(child: projected),
-                    ],
-                  ),
-                ],
-              );
-            }
-            return Row(
-              children: [
-                Expanded(child: current),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  child: Icon(
-                    CupertinoIcons.arrow_right,
-                    size: 16,
-                    color: p.secondary,
-                  ),
-                ),
-                Expanded(child: projected),
-              ],
-            );
-          },
+            ),
+          );
+
+      Widget stackedLine(String label, Widget value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 2,
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textStyle(context, size: 12, color: p.secondary),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 3,
+              child: Align(alignment: Alignment.centerRight, child: value),
+            ),
+          ],
         ),
-      ),
-    );
+      );
+
+      return Semantics(
+        label: semanticLabel,
+        child: ExcludeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
+            child: LayoutBuilder(
+              builder: (context, bounds) {
+                final stacked = largeText || bounds.maxWidth < 270;
+                final currentLabel = source && !sourceEditing
+                    ? 'Available'
+                    : 'Current';
+                final current = amount(
+                  money(before),
+                  ValueKey('transfer-before-${wallet.id}'),
+                );
+                final projected = amount(
+                  after == null ? '—' : money(after),
+                  ValueKey('transfer-after-${wallet.id}'),
+                  projected: true,
+                );
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (stacked) ...[
+                      stackedLine(currentLabel, current),
+                      stackedLine('After transfer', projected),
+                    ] else ...[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              currentLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textStyle(
+                                context,
+                                size: 12,
+                                color: p.secondary,
+                              ),
+                            ),
+                          ),
+                          Expanded(flex: 3, child: current),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 5),
+                            child: Icon(
+                              CupertinoIcons.arrow_right,
+                              size: 15,
+                              color: p.secondary,
+                            ),
+                          ),
+                          Flexible(
+                            flex: 2,
+                            child: Text(
+                              'After',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textStyle(
+                                context,
+                                size: 12,
+                                color: p.secondary,
+                              ),
+                            ),
+                          ),
+                          Expanded(flex: 3, child: projected),
+                        ],
+                      ),
+                    ],
+                    if (sourceEditing) ...[
+                      stackedLine(
+                        'Available for replacement',
+                        amount(
+                          money(available),
+                          const ValueKey('transfer-source-available'),
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      );
+    }
 
     final transferAll = Press(
       key: const ValueKey('transfer-all'),
       label: 'Transfer all available funds',
       color: preview.canTransferAll ? p.tint : p.background,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       onPressed: disabled || !preview.canTransferAll ? null : onTransferAll,
       child: Text(
-        'All',
+        'Transfer all',
         style: textStyle(
           context,
-          size: 16,
-          weight: FontWeight.w600,
+          size: 14,
+          weight: FontWeight.w700,
           color: disabled || !preview.canTransferAll ? p.secondary : p.accent,
         ),
       ),
     );
 
-    final combinedTotal = preview.activeTotalAfter == null
-        ? 'Total ${money(preview.activeTotalCurrent)}'
-        : preview.activeTotalCurrent == preview.activeTotalAfter
-        ? 'Total ${money(preview.activeTotalCurrent)} · Unchanged'
-        : 'Total ${money(preview.activeTotalCurrent)} → ${money(preview.activeTotalAfter!)}';
+    Widget swapButton({required bool compact}) => Press(
+      key: const ValueKey('transfer-reverse'),
+      label: 'Reverse transfer direction',
+      onPressed: disabled ? null : onReverse,
+      padding: const EdgeInsets.all(10),
+      child: compact
+          ? Icon(
+              CupertinoIcons.arrow_right_arrow_left,
+              color: disabled ? p.secondary : p.accent,
+              size: 18,
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  CupertinoIcons.arrow_right_arrow_left,
+                  color: disabled ? p.secondary : p.accent,
+                  size: 18,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  'Swap wallets',
+                  style: textStyle(
+                    context,
+                    size: 12,
+                    weight: FontWeight.w600,
+                    color: disabled ? p.secondary : p.accent,
+                  ),
+                ),
+              ],
+            ),
+    );
 
     return Container(
       key: const ValueKey('transfer-balance-card'),
       width: double.infinity,
-      padding: const EdgeInsets.all(6),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.circular(p.cardRadius),
         border: Border.all(color: p.surfaceEdge),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            key: const ValueKey('transfer-source-header'),
-            children: [
-              Expanded(
-                child: picker(
-                  key: const ValueKey('transfer-from'),
-                  direction: 'From',
-                  wallet: preview.source,
-                  onChoose: onChooseSource,
-                ),
-              ),
-              const SizedBox(width: 4),
-              transferAll,
-            ],
-          ),
-          balanceValues(
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final horizontal = bounds.maxWidth >= 300 && !largeText;
+          final source = picker(
+            key: const ValueKey('transfer-from'),
+            direction: 'From',
             wallet: preview.source,
-            before: preview.sourceCurrent,
-            after: preview.sourceAfter,
-          ),
-          if (preview.sourceCurrent != preview.sourceAvailable) ...[
-            const SizedBox(height: 3),
-            Text(
-              'Available to transfer · ${money(preview.sourceAvailable)}',
-              key: const ValueKey('transfer-source-available'),
-              style: textStyle(context, size: 14, color: p.secondary),
-            ),
-          ],
-          Align(
-            alignment: Alignment.center,
-            child: Press(
-              key: const ValueKey('transfer-reverse'),
-              label: 'Reverse transfer direction',
-              onPressed: disabled ? null : onReverse,
-              padding: const EdgeInsets.all(6),
-              child: Icon(
-                CupertinoIcons.arrow_right_arrow_left,
-                color: disabled ? p.secondary : p.accent,
-                size: 22,
-              ),
-            ),
-          ),
-          picker(
+            onChoose: onChooseSource,
+          );
+          final destination = picker(
             key: const ValueKey('transfer-to'),
             direction: 'To',
             wallet: preview.destination,
             onChoose: onChooseDestination,
-          ),
-          balanceValues(
+          );
+          final sourceBalance = balanceValues(
+            wallet: preview.source,
+            source: true,
+            before: preview.sourceCurrent,
+            available: preview.sourceAvailable,
+            after: preview.sourceAfter,
+          );
+          final destinationBalance = balanceValues(
             wallet: preview.destination,
+            source: false,
             before: preview.destinationCurrent,
+            available: preview.destinationCurrent,
             after: preview.destinationAfter,
-          ),
-          const SizedBox(height: 3),
-          Text(
-            combinedTotal,
-            key: const ValueKey('transfer-active-total'),
-            softWrap: true,
-            style: textStyle(
-              context,
-              size: 14,
-              weight: FontWeight.w500,
-              color: p.secondary,
-            ),
-          ),
-          if (preview.error != null) ...[
-            const SizedBox(height: 6),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                preview.error!,
-                softWrap: true,
-                style: textStyle(context, size: 16, color: p.danger),
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              heading(
+                'TRANSFER ROUTE',
+                trailing: transferAll,
+                key: const ValueKey('transfer-source-header'),
               ),
-            ),
-          ],
-          if (preview.transferAllWasCapped) ...[
-            const SizedBox(height: 6),
-            Text(
-              'One transfer is limited to ${money(maxCentavos)}. Split a larger balance across transfers.',
-              softWrap: true,
-              style: textStyle(context, size: 15, color: p.secondary),
-            ),
-          ],
-        ],
+              const SizedBox(height: 5),
+              if (horizontal) ...[
+                Row(
+                  key: const ValueKey('transfer-route-row'),
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(child: source),
+                    const SizedBox(width: 3),
+                    swapButton(compact: true),
+                    const SizedBox(width: 3),
+                    Expanded(child: destination),
+                  ],
+                ),
+                sourceBalance,
+                destinationBalance,
+              ] else ...[
+                source,
+                sourceBalance,
+                Align(
+                  alignment: Alignment.center,
+                  child: swapButton(compact: false),
+                ),
+                destination,
+                destinationBalance,
+              ],
+              if (preview.error != null) ...[
+                const SizedBox(height: 6),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    preview.error!.startsWith('Not enough')
+                        ? 'Amount exceeds available funds.'
+                        : preview.error!,
+                    softWrap: true,
+                    style: textStyle(context, size: 16, color: p.danger),
+                  ),
+                ),
+              ],
+              if (preview.transferAllWasCapped) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'One transfer is limited to ${money(maxCentavos)}. Split a larger balance across transfers.',
+                  softWrap: true,
+                  style: textStyle(context, size: 15, color: p.secondary),
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }

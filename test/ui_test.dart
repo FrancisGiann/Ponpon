@@ -688,12 +688,18 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('wallet-choice-cash')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Record Cash → Cash'));
-      await tester.pumpAndSettle();
       expect(app.ledger.entries, isEmpty);
       expect(
         find.text('Choose two different wallets for a transfer.'),
         findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<PrimaryButton>(
+              find.byKey(const ValueKey('transfer-save-action')),
+            )
+            .onPressed,
+        isNull,
       );
       await tester.tap(find.byKey(const ValueKey('transfer-to')));
       await tester.pumpAndSettle();
@@ -725,12 +731,14 @@ void main() {
         '₱3.00',
       );
       expect(
-        find.bySemanticsLabel('Cash. Before ₱3.00. After ₱0.00.'),
+        find.bySemanticsLabel(
+          'Cash. Available now ₱3.00. After transfer ₱0.00.',
+        ),
         findsOneWidget,
       );
-      expect(find.text('Total ₱3.00 · Unchanged'), findsOneWidget);
+      expect(find.byKey(const ValueKey('transfer-active-total')), findsNothing);
       semantics.dispose();
-      await tester.tap(find.text('Record Cash → Maya'));
+      await tester.tap(find.text('Transfer ₱3.00'));
       await tester.pumpAndSettle();
       expect(app.ledger.active.single.toWallet, maya);
       expect(app.ledger.calculate(Wallet.cash).balance, 0);
@@ -781,7 +789,7 @@ void main() {
     }
     expect(find.text('GCash'), findsOneWidget);
     expect(find.text('Cash'), findsOneWidget);
-    expect(find.text('Not enough in GCash. Available: ₱0.00.'), findsOneWidget);
+    expect(find.text('Amount exceeds available funds.'), findsOneWidget);
     expect(find.text('Enter a valid amount'), findsNothing);
     expect(
       tester
@@ -804,13 +812,16 @@ void main() {
           .fontSize,
       greaterThanOrEqualTo(18),
     );
+    expect(find.byKey(const ValueKey('transfer-active-total')), findsNothing);
+    expect(find.text('Transfer all'), findsOneWidget);
     expect(
       tester
-          .widget<Text>(find.byKey(const ValueKey('transfer-active-total')))
-          .data,
-      'Total ₱1,700.00',
+          .widget<PrimaryButton>(
+            find.byKey(const ValueKey('transfer-save-action')),
+          )
+          .label,
+      'Not enough available',
     );
-    expect(find.text('All'), findsOneWidget);
     expect(
       tester.widget<Press>(find.byKey(const ValueKey('transfer-all'))).label,
       'Transfer all available funds',
@@ -828,9 +839,7 @@ void main() {
       lessThan(820),
     );
     expect(
-      tester
-          .getRect(find.text('Not enough in GCash. Available: ₱0.00.'))
-          .bottom,
+      tester.getRect(find.text('Amount exceeds available funds.')).bottom,
       lessThan(820),
     );
     expect(
@@ -848,6 +857,73 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'editing transfer previews replacement funds and keeps a single posting',
+    (tester) async {
+      configure(tester, const Size(390, 844));
+      final oldTransfer = Entry(
+        id: 'edit_transfer',
+        kind: EntryKind.transfer,
+        centavos: 5000,
+        date: '2026-10-12',
+        wallet: Wallet.cash,
+        toWallet: Wallet.gcash,
+        createdAt: 100,
+        updatedAt: 100,
+      );
+      final ledger = synthetic(populated: false)
+          .copy(openings: {Wallet.cash: 10000, Wallet.gcash: 5000})
+          .put(oldTransfer);
+      final app = fixture(ledger);
+      addTearDown(app.dispose);
+      app.startDraft(editing: oldTransfer);
+      final captureKey = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: captureKey,
+          child: PocketApp(
+            controller: app,
+            testHome: EntryPage(controller: app),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('transfer-source-available')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('transfer-source-available')),
+            )
+            .data,
+        '₱100.00',
+      );
+      expect(
+        find.bySemanticsLabel(
+          'Cash. Current ₱50.00. Available for replacement ₱100.00. After transfer ₱50.00.',
+        ),
+        findsOneWidget,
+      );
+      final save = find.byKey(const ValueKey('transfer-save-action'));
+      expect(tester.widget<PrimaryButton>(save).label, 'Transfer ₱50.00');
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(
+        app.ledger.active.where((entry) => entry.id == 'edit_transfer'),
+        hasLength(1),
+      );
+      expect(app.ledger.active.single.kind, EntryKind.transfer);
+      expect(app.ledger.calculate(Wallet.cash).balance, 5000);
+      expect(app.ledger.calculate(Wallet.gcash).balance, 10000);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('transfer preview remains readable at large text scale', (
     tester,
@@ -878,7 +954,7 @@ void main() {
     expect(find.byKey(const ValueKey('transfer-balance-card')), findsOneWidget);
     expect(find.byKey(const ValueKey('transfer-before-gcash')), findsOneWidget);
     expect(find.byKey(const ValueKey('transfer-after-cash')), findsOneWidget);
-    expect(find.text('All'), findsOneWidget);
+    expect(find.text('Transfer all'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('transfer-from')));
     await tester.pumpAndSettle();
     expect(
@@ -970,14 +1046,11 @@ void main() {
             .data,
         '₱500.00',
       );
+      expect(find.byKey(const ValueKey('transfer-active-total')), findsNothing);
       expect(
-        tester
-            .widget<Text>(find.byKey(const ValueKey('transfer-active-total')))
-            .data,
-        'Total ₱12,000.00 · Unchanged',
-      );
-      expect(
-        find.bySemanticsLabel('MariBank. Before ₱10,000.00. After ₱9,500.00.'),
+        find.bySemanticsLabel(
+          'MariBank. Available now ₱10,000.00. After transfer ₱9,500.00.',
+        ),
         findsOneWidget,
       );
       expect(
@@ -987,8 +1060,12 @@ void main() {
         greaterThan(300),
       );
       expect(
-        tester.getRect(find.byKey(const ValueKey('transfer-to'))).width,
+        tester.getRect(find.byKey(const ValueKey('transfer-route-row'))).width,
         greaterThan(300),
+      );
+      expect(
+        tester.getRect(find.byKey(const ValueKey('transfer-to'))).width,
+        greaterThan(100),
       );
       expect(tester.takeException(), isNull);
       await capture(tester, captureKey, 'clarity-transfer-maribank-standard');
@@ -1041,11 +1118,9 @@ void main() {
       'clarity-transfer-narrow-long-wallet-top',
     );
     expect(tester.widget<Text>(name).data, 'MariBank Savings Wallet');
-    for (final label in ['Before', 'After']) {
-      final labels = find.text(label);
-      expect(labels, findsNWidgets(2));
-      expect(tester.getSize(labels.first).height, lessThan(32));
-    }
+    expect(find.text('Available'), findsOneWidget);
+    expect(find.text('Current'), findsOneWidget);
+    expect(find.text('After transfer'), findsNWidgets(2));
     expect(
       find.byKey(const ValueKey('transfer-after-fixture_mari_savings')),
       findsOneWidget,
@@ -1105,11 +1180,9 @@ void main() {
         'clarity-transfer-large-long-wallet-top',
       );
       expect(tester.widget<Text>(name).data, 'MariBank Savings Wallet');
-      for (final label in ['Before', 'After']) {
-        final labels = find.text(label);
-        expect(labels, findsNWidgets(2));
-        expect(tester.getSize(labels.first).height, lessThan(32));
-      }
+      expect(find.text('Available'), findsOneWidget);
+      expect(find.text('Current'), findsOneWidget);
+      expect(find.text('After transfer'), findsNWidgets(2));
       expect(
         find.byKey(const ValueKey('transfer-before-fixture_mari_savings')),
         findsOneWidget,
@@ -1127,7 +1200,7 @@ void main() {
   );
 
   testWidgets(
-    'Moss, Clay and Graphite apply distinct readable transfer palettes',
+    'Adventure, Moss, Clay and Graphite transfer palettes stay readable',
     (tester) async {
       configure(tester, const Size(390, 844));
       const mariBank = Wallet(
@@ -1137,6 +1210,7 @@ void main() {
         color: 'green',
       );
       for (final style in const [
+        VisualStyle.adventure,
         VisualStyle.moss,
         VisualStyle.clay,
         VisualStyle.graphite,
@@ -1167,7 +1241,7 @@ void main() {
         expect(find.text('MariBank'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('transfer-active-total')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(tester.takeException(), isNull);
         await capture(
