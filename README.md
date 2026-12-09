@@ -1,37 +1,43 @@
 # PonPon
 
-A private, offline Android budget tracker for manually recorded PHP spending, income, transfers, bills, and personal loans. It tracks wallet balances; it never moves real money.
+See where your pesos go with an offline budget tracker for Android.
 
-[Latest release: v0.2.28](https://github.com/FrancisGiann/Ponpon/releases/tag/v0.2.28) · [Download ARM64 APK](https://github.com/FrancisGiann/Ponpon/releases/download/v0.2.28/Ponpon-0.2.28-code2031-arm64.apk) · Android 8.0+
+**[Download v0.2.28 ARM64 APK](https://github.com/FrancisGiann/Ponpon/releases/download/v0.2.28/Ponpon-0.2.28-code2031-arm64.apk)** · Android 8.0+
 
 ## Screenshots
 
-| Today · standard | Today · Pixel Adventure |
-| --- | --- |
-| ![Today in the standard style](docs/media/screenshots/today-standard.png) | ![Today in Pixel Adventure](docs/media/screenshots/today-adventure.png) |
+<table>
+  <tr>
+    <th>Today · Standard</th>
+    <th>Today · Pixel Adventure</th>
+  </tr>
+  <tr>
+    <td><img src="docs/media/screenshots/today-standard.png" alt="Today screen in the standard style" width="320"></td>
+    <td><img src="docs/media/screenshots/today-adventure.png" alt="Today screen in Pixel Adventure style" width="320"></td>
+  </tr>
+  <tr>
+    <th>Monthly budget</th>
+    <th>Record an expense</th>
+  </tr>
+  <tr>
+    <td><img src="docs/media/screenshots/monthly-budget.png" alt="Monthly spending compared with the budget" width="320"></td>
+    <td><img src="docs/media/screenshots/expense-entry.png" alt="Expense entry with Food selected and wallet selection required to save" width="320"></td>
+  </tr>
+</table>
 
-Screenshots use synthetic test data and Flutter renders, not connected wallets or device captures.
+Screens show synthetic data in Flutter test renders.
 
-## Features
+## What you can do
 
-- Record expenses, income, and transfers in Cash, GCash, or custom wallets. Choose the wallet explicitly when saving.
-- Review and correct entries in History; manage monthly budgets, recurring bills, and loan repayments in Plan and Loans.
-- Use quick categories and optional launcher widgets to open entry forms. Optional scheduled allowance and quiet reminders stay on-device.
-- Choose from several visual styles, including Pixel Adventure. Haptics and reduced motion have separate controls.
+- Record categorized expenses or income to a chosen wallet, or track transfers with before-and-after balances.
+- Review and filter entries in History, track monthly spending against a budget, and manage recurring bills and loan repayments.
+- Add optional home-screen widgets for entry shortcuts and enable a quiet, local daily reminder.
+- Choose from several visual styles, including Pixel Adventure.
 
 ## Privacy
 
-Records stay in app-private local storage. There is no account or bank/GCash connection. Optional JSON backups are readable; keep exported files private. Android cloud/device backup is disabled.
+You enter transactions yourself. PonPon keeps records in app-private storage on your device and never moves real money. It works without an account or bank/GCash connection. Optional JSON backups are readable, and Android cloud/device backup is disabled.
 
 ## Build
 
-Requires Flutter, the Android SDK, and JDK 21. The app is Flutter/Dart with native Android widgets and reminders in Kotlin.
-
-```sh
-flutter pub get
-flutter analyze
-flutter test
-flutter build apk --release --target-platform=android-arm64 --split-per-abi
-```
-
-The APK uses package `dev.giann.pocket_entry`. Flutter and Cupertino Icons are the direct runtime dependencies. See the [widget and income notes](docs/WIDGETS_INCOME_023.md), [reminder notes](docs/REMINDERS_024.md), and [v0.2.27 verification record](docs/RELEASE_027.md) for versioned implementation details.
+Requires Flutter, the Android SDK, and JDK 21. Build an ARM64 APK with `flutter build apk --release --target-platform=android-arm64 --split-per-abi`.
