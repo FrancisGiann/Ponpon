@@ -73,6 +73,180 @@ void main() {
     },
   );
 
+  testWidgets('Bills total sums one next payment per payable bill', (
+    tester,
+  ) async {
+    configure(tester, const Size(320, 640), scale: 1.5);
+    final overdue = data.billWithId(
+      data.bill.copy(
+        name: 'Overdue once',
+        centavos: 1234,
+        startDate: '2026-10-05',
+        frequency: BillFrequency.once,
+      ),
+      'overdue_once',
+    );
+    final recurring = data.billWithId(
+      data.bill.copy(
+        name: 'Weekly recurring',
+        centavos: 3050,
+        startDate: '2026-10-05',
+        frequency: BillFrequency.weekly,
+      ),
+      'weekly_recurring',
+    );
+    final future = data.billWithId(
+      data.bill.copy(
+        name: 'Future once',
+        centavos: 2700,
+        startDate: '2026-10-31',
+        frequency: BillFrequency.once,
+      ),
+      'future_once',
+    );
+    final paused = data.billWithId(
+      recurring.copy(name: 'Paused bill', enabled: false),
+      'paused_bill',
+    );
+    final deleted = data
+        .billWithId(future.copy(name: 'Deleted bill'), 'deleted_bill')
+        .copy(enabled: false, remind: false, deletedAt: 2);
+    final completed = data.billWithId(
+      recurring.copy(
+        name: 'Completed bill',
+        centavos: 4400,
+        startDate: '2026-10-05',
+        paymentCount: 1,
+      ),
+      'completed_bill',
+    );
+    final historicalRecurring = recurring.copy(centavos: 9999);
+    final ledger = data
+        .fixture()
+        .copy(
+          bills: [overdue, recurring, future, paused, deleted, completed],
+          preferences: data.fixture().preferences.copy(
+            visualStyle: VisualStyle.adventure,
+          ),
+        )
+        .put(data.billPayment(historicalRecurring, '2026-10-05', Wallet.cash))
+        .put(data.billPayment(recurring, '2026-10-12', Wallet.cash))
+        .put(data.billPayment(completed, completed.startDate, Wallet.cash));
+    final app = data.controller(ledger);
+    await tester.pumpWidget(
+      PocketApp(
+        controller: app,
+        testHome: BillsPage(app: app),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Total to pay'), findsOneWidget);
+    expect(find.text('Next unpaid payment for each bill.'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('bills-total-to-pay-value')))
+          .data,
+      '₱69.84',
+    );
+    expect(find.text('Overdue once'), findsOneWidget);
+    expect(recurring.nextDue(app.ledger), '2026-10-19');
+
+    expect(
+      await app.recordBillPayment(
+        recurring,
+        '2026-10-19',
+        Wallet.cash,
+        app.ledger.category('bills')!,
+        confirmed: true,
+      ),
+      isTrue,
+      reason: app.storageError,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('bills-total-to-pay-value')))
+          .data,
+      '₱69.84',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Bills total stays visible at zero with no bills', (
+    tester,
+  ) async {
+    configure(tester, const Size(390, 844));
+    final app = data.controller(data.fixture());
+    await tester.pumpWidget(
+      PocketApp(
+        controller: app,
+        testHome: BillsPage(app: app),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('No bills yet'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('bills-total-to-pay-value')))
+          .data,
+      '₱0.00',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Bills total updates to zero after a one-time payment', (
+    tester,
+  ) async {
+    configure(tester, const Size(390, 844));
+    final once = data.billWithId(
+      data.bill.copy(
+        name: 'One-time bill',
+        centavos: 1234,
+        startDate: '2026-10-05',
+        frequency: BillFrequency.once,
+      ),
+      'one_time_bill',
+    );
+    final app = data.controller(data.fixture().copy(bills: [once]));
+    await tester.pumpWidget(
+      PocketApp(
+        controller: app,
+        testHome: BillsPage(app: app),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('bills-total-to-pay-value')))
+          .data,
+      '₱12.34',
+    );
+
+    expect(
+      await app.recordBillPayment(
+        once,
+        once.startDate,
+        Wallet.cash,
+        app.ledger.category('bills')!,
+        confirmed: true,
+      ),
+      isTrue,
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('bills-total-to-pay-value')))
+          .data,
+      '₱0.00',
+    );
+    expect(find.text('One-time bill'), findsOneWidget);
+    expect(find.text('Record payment'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'Upcoming bills shows date summary, payment breakdown, and bills route',
     (tester) async {

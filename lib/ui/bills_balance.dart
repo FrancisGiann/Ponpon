@@ -531,6 +531,10 @@ class BillsPage extends StatelessWidget {
         for (final bill in liveBills)
           if (bill.nextDue(app.ledger) case final String due) (bill, due),
       ]..sort((a, b) => a.$2.compareTo(b.$2));
+      final totalToPay = pending.fold<int>(
+        0,
+        (total, row) => total + row.$1.centavos,
+      );
       final inactive = liveBills.where((b) => b.nextDue(app.ledger) == null);
       String inactiveSubtitle(Bill bill) {
         if (!bill.enabled) return 'Paused';
@@ -540,6 +544,44 @@ class BillsPage extends StatelessWidget {
         }
         return 'Paid · no more due dates';
       }
+
+      final totalContent = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'Total to pay',
+                  style: textStyle(context, size: 16, weight: FontWeight.w700),
+                ),
+                Text(
+                  money(totalToPay),
+                  key: const ValueKey('bills-total-to-pay-value'),
+                  style: textStyle(
+                    context,
+                    size: 24,
+                    weight: FontWeight.w700,
+                    tabular: true,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'Next unpaid payment for each bill.',
+              style: textStyle(context, size: 12, color: p.secondary),
+            ),
+          ],
+        ),
+      );
+      final totalCard = p.adventure
+          ? PixelFrame(fillColor: p.surface, child: totalContent)
+          : Surface(padding: EdgeInsets.zero, child: totalContent);
 
       return PocketPage(
         'Upcoming bills',
@@ -553,10 +595,7 @@ class BillsPage extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            Text(
-              'A little ahead.',
-              style: textStyle(context, size: 27, weight: FontWeight.w700),
-            ),
+            MergeSemantics(child: totalCard),
             const SizedBox(height: 12),
             Text(
               'Reminders never record a payment. Choose a wallet when you have paid.',
