@@ -124,6 +124,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('No loans yet'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('loans-tab-history')));
+    await tester.pumpAndSettle();
+    expect(find.text('No loan history yet'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('loans-tab-active')));
+    await tester.pumpAndSettle();
     await tester.tap(
       find
           .descendant(of: find.byType(LoansPage), matching: find.byType(Press))
@@ -144,4 +150,86 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final style in [VisualStyle.original, VisualStyle.adventure]) {
+    testWidgets('Loans separate Active and History in $style', (tester) async {
+      configure(tester, const Size(390, 844));
+      final active = Loan(
+        id: 'active_loan',
+        borrower: 'Ari',
+        principalCentavos: 10000,
+        date: '2026-11-01',
+        funded: false,
+        alreadyRepaidCentavos: 2000,
+        createdAt: 1,
+        updatedAt: 1,
+      );
+      final completed = Loan(
+        id: 'completed_loan',
+        borrower: 'Zara',
+        principalCentavos: 10000,
+        date: '2026-10-01',
+        funded: false,
+        alreadyRepaidCentavos: 10000,
+        createdAt: 1,
+        updatedAt: 1,
+      );
+      final ledger = Ledger.empty().copy(
+        openings: {Wallet.cash: 10000},
+        loans: [active, completed],
+        preferences: const Preferences(
+          welcomed: true,
+          haptics: false,
+          reduceMotion: true,
+        ).copy(visualStyle: style),
+      );
+      final app = AppController(
+        store: MemoryLedgerStore(ledger),
+        clock: () => DateTime(2026, 11, 16, 12),
+      );
+      addTearDown(app.dispose);
+      app.ledger = ledger;
+
+      await tester.pumpWidget(
+        PocketApp(
+          controller: app,
+          testHome: HomeShell(app: app, initialTab: 3),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Projected balance'), findsOneWidget);
+      expect(find.text('Ari'), findsOneWidget);
+      expect(find.text('Zara'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('loans-tab-history')));
+      await tester.pumpAndSettle();
+      expect(find.text('Projected balance'), findsNothing);
+      expect(find.text('Zara'), findsOneWidget);
+      expect(find.text('Ari'), findsNothing);
+
+      expect(
+        await app.recordLoanRepayment(
+          reviewed: active,
+          centavos: 8000,
+          date: '2026-11-16',
+          wallet: Wallet.cash,
+        ),
+        isTrue,
+        reason: app.storageError,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Ari'), findsOneWidget);
+      expect(find.text('Zara'), findsOneWidget);
+
+      expect(await app.undo(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('Ari'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('loans-tab-active')));
+      await tester.pumpAndSettle();
+      expect(find.text('Ari'), findsOneWidget);
+      expect(find.text('Zara'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 }

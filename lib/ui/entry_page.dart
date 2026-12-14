@@ -1,5 +1,6 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/services.dart';
 
 import '../app_controller.dart';
 import '../domain/ledger.dart';
@@ -87,25 +88,23 @@ class _EntryPageState extends State<EntryPage> {
   }
 
   void digit(String key) {
-    change(() {
-      if (key == '⌫') {
-        if (draft.amount.isNotEmpty) {
-          draft.amount = draft.amount.substring(0, draft.amount.length - 1);
-        }
-      } else if (key == '.') {
-        if (!draft.amount.contains('.')) {
-          draft.amount = '${draft.amount.isEmpty ? '0' : draft.amount}.';
-        }
-      } else {
-        final parts = draft.amount.split('.');
-        if (parts.length == 2 && parts[1].length >= 2 ||
-            parts.length == 1 && parts[0].length >= 9) {
-          return;
-        }
-        draft.amount = draft.amount == '0' ? key : '${draft.amount}$key';
-      }
-    });
-    if (app.ledger.preferences.haptics) HapticFeedback.selectionClick();
+    if (app.busy || submitting || app.draft == null) return;
+    final amount = draft.amount;
+    final parts = amount.split('.');
+    final canAppendDigit =
+        key.length == 1 &&
+        '0123456789'.contains(key) &&
+        !(parts.length == 2 && parts[1].length >= 2 ||
+            parts.length == 1 && parts[0].length >= 9);
+    final nextAmount = switch (key) {
+      '⌫' => amount.isEmpty ? null : amount.substring(0, amount.length - 1),
+      '.' => amount.contains('.') ? null : '${amount.isEmpty ? '0' : amount}.',
+      _ when canAppendDigit => amount == '0' ? key : '$amount$key',
+      _ => null,
+    };
+    if (nextAmount == null) return;
+    change(() => draft.amount = nextAmount);
+    unawaited(app.hapticIfEnabled());
   }
 
   Future<void> save(Wallet wallet) async {

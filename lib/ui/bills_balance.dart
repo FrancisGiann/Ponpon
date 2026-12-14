@@ -516,13 +516,22 @@ class _BalanceCheckState extends State<BalanceCheckPage> {
   );
 }
 
-class BillsPage extends StatelessWidget {
+class BillsPage extends StatefulWidget {
   const BillsPage({super.key, required this.app});
   final AppController app;
+
+  @override
+  State<BillsPage> createState() => _BillsPageState();
+}
+
+class _BillsPageState extends State<BillsPage> {
+  bool _showHistory = false;
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: app,
+    animation: widget.app,
     builder: (context, _) {
+      final app = widget.app;
       final p = Palette.of(context);
       final liveBills = app.ledger.bills
           .where((bill) => !bill.deleted)
@@ -535,9 +544,13 @@ class BillsPage extends StatelessWidget {
         0,
         (total, row) => total + row.$1.centavos,
       );
-      final inactive = liveBills.where((b) => b.nextDue(app.ledger) == null);
+      final history = liveBills
+          .where((bill) => bill.nextDue(app.ledger) == null)
+          .toList();
+      final walletCount = app.ledger.availableWallets.length;
+      final balanceAfterBills = app.ledger.activeWalletBalance - totalToPay;
       String inactiveSubtitle(Bill bill) {
-        if (!bill.enabled) return 'Paused';
+        if (!bill.enabled) return 'Paused · edit to resume';
         final count = bill.paymentCount;
         if (count != null && bill.paidInstallments(app.ledger) >= count) {
           return 'All installments paid · $count/$count';
@@ -576,6 +589,38 @@ class BillsPage extends StatelessWidget {
               'Next unpaid payment for each bill.',
               style: textStyle(context, size: 12, color: p.secondary),
             ),
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'Balance after bills',
+                  style: textStyle(context, size: 14, weight: FontWeight.w600),
+                ),
+                Text(
+                  walletCount == 0 ? '—' : money(balanceAfterBills),
+                  key: const ValueKey('bills-after-bills-value'),
+                  style: textStyle(
+                    context,
+                    size: 19,
+                    weight: FontWeight.w700,
+                    tabular: true,
+                    color: walletCount > 0 && balanceAfterBills < 0
+                        ? p.danger
+                        : p.ink,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              walletCount == 0
+                  ? 'No active wallets · add or restore a wallet to see a tracked balance.'
+                  : 'Across active wallets after these payments.',
+              style: textStyle(context, size: 12, color: p.secondary),
+            ),
           ],
         ),
       );
@@ -584,7 +629,7 @@ class BillsPage extends StatelessWidget {
           : Surface(padding: EdgeInsets.zero, child: totalContent);
 
       return PocketPage(
-        'Upcoming bills',
+        'Bills',
         trailing: Press(
           label: 'Add bill',
           onPressed: app.busy
@@ -595,127 +640,134 @@ class BillsPage extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            MergeSemantics(child: totalCard),
-            const SizedBox(height: 12),
-            Text(
-              'Reminders never record a payment. Choose a wallet when you have paid.',
-              style: textStyle(context, size: 15, color: p.secondary),
+            SizedBox(
+              width: double.infinity,
+              child: CupertinoSlidingSegmentedControl<bool>(
+                groupValue: _showHistory,
+                backgroundColor: p.adventure
+                    ? p.ink
+                    : p.line.withValues(alpha: .55),
+                thumbColor: p.adventure ? p.pixelGold : p.surface,
+                padding: const EdgeInsets.all(4),
+                onValueChanged: (value) {
+                  if (value != null && value != _showHistory) {
+                    setState(() => _showHistory = value);
+                  }
+                },
+                children: {
+                  false: SegmentLabel(
+                    'Upcoming',
+                    key: const ValueKey('bills-tab-upcoming'),
+                    color: p.adventure
+                        ? _showHistory
+                              ? p.surface
+                              : p.dark
+                              ? p.canvas
+                              : p.ink
+                        : null,
+                  ),
+                  true: SegmentLabel(
+                    'History',
+                    key: const ValueKey('bills-tab-history'),
+                    color: p.adventure
+                        ? _showHistory
+                              ? p.dark
+                                    ? p.canvas
+                                    : p.ink
+                              : p.surface
+                        : null,
+                  ),
+                },
+              ),
             ),
-            const SizedBox(height: 20),
-            if (liveBills.isEmpty)
-              const QuietMessage(
-                'No bills yet',
-                'Add a due date and choose how often it repeats.',
-              ),
-            for (final (bill, due) in pending) ...[
-              Surface(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      bill.name,
-                      style: textStyle(
-                        context,
-                        size: 20,
-                        weight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      money(bill.centavos),
-                      style: textStyle(
-                        context,
-                        size: 24,
-                        weight: FontWeight.w600,
-                        tabular: true,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '${due.compareTo(dayKey(app.clock())) < 0 ? 'Overdue' : 'Due'} ${shortDate(due)} · ${billFrequencyLabel(bill.frequency)}',
-                      style: textStyle(context, size: 14, color: p.secondary),
-                    ),
-                    if (bill.paymentCount != null) ...[
-                      const SizedBox(height: 6),
-                      BillInstallmentProgress(
-                        bill: bill,
-                        ledger: app.ledger,
-                        onTap: () => showBillSchedule(
-                          context,
-                          bill,
-                          app.ledger,
-                          now: app.clock(),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                    PrimaryButton(
-                      'Record payment',
-                      onPressed: app.busy
-                          ? null
-                          : () => pushPocket<void>(
-                              context,
-                              BillPaymentPage(
-                                app: app,
-                                bill: bill,
-                                dueDate: due,
-                              ),
-                            ),
-                    ),
-                    Press(
-                      onPressed: app.busy
-                          ? null
-                          : () => pushPocket<void>(
-                              context,
-                              BillEditorPage(app: app, bill: bill),
-                            ),
-                      child: const Text('Edit bill'),
-                    ),
-                  ],
+            const SizedBox(height: 16),
+            if (_showHistory) ...[
+              if (history.isEmpty)
+                const QuietMessage(
+                  'No bill history yet',
+                  'Paid and paused bills will appear here.',
                 ),
-              ),
-              const SizedBox(height: 16),
-            ],
-            for (final bill in inactive) ...[
-              Surface(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    GroupRow(
-                      bill.name,
-                      subtitle: inactiveSubtitle(bill),
-                      icon: CupertinoIcons.calendar,
-                      trailing: Press(
-                        label: 'Edit ${bill.name}',
-                        padding: const EdgeInsets.all(10),
-                        onPressed: app.busy
+              for (final bill in history) ...[
+                Surface(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      GroupRow(
+                        bill.name,
+                        subtitle: inactiveSubtitle(bill),
+                        icon: CupertinoIcons.calendar,
+                        onTap: app.busy
                             ? null
                             : () => pushPocket<void>(
                                 context,
                                 BillEditorPage(app: app, bill: bill),
                               ),
-                        child: Icon(
-                          CupertinoIcons.pencil,
-                          color: p.secondary,
-                          size: 18,
-                        ),
                       ),
-                      onTap: bill.paymentCount == null
-                          ? () => pushPocket<void>(
-                              context,
-                              BillEditorPage(app: app, bill: bill),
-                            )
-                          : () => showBillSchedule(
+                      if (bill.paymentCount != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
+                          child: BillInstallmentProgress(
+                            bill: bill,
+                            ledger: app.ledger,
+                            onTap: () => showBillSchedule(
                               context,
                               bill,
                               app.ledger,
                               now: app.clock(),
                             ),
-                    ),
-                    if (bill.paymentCount != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
-                        child: BillInstallmentProgress(
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+            ] else ...[
+              MergeSemantics(child: totalCard),
+              const SizedBox(height: 12),
+              Text(
+                'Choose a wallet when you record a payment.',
+                style: textStyle(context, size: 15, color: p.secondary),
+              ),
+              const SizedBox(height: 20),
+              if (pending.isEmpty)
+                QuietMessage(
+                  liveBills.isEmpty ? 'No bills yet' : 'All caught up',
+                  liveBills.isEmpty
+                      ? 'Add a due date and choose how often it repeats.'
+                      : 'No upcoming bills. Paid and paused bills are in History.',
+                ),
+              for (final (bill, due) in pending) ...[
+                Surface(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        bill.name,
+                        style: textStyle(
+                          context,
+                          size: 20,
+                          weight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        money(bill.centavos),
+                        style: textStyle(
+                          context,
+                          size: 24,
+                          weight: FontWeight.w600,
+                          tabular: true,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '${due.compareTo(dayKey(app.clock())) < 0 ? 'Overdue' : 'Due'} ${shortDate(due)} · ${billFrequencyLabel(bill.frequency)}',
+                        style: textStyle(context, size: 14, color: p.secondary),
+                      ),
+                      if (bill.paymentCount != null) ...[
+                        const SizedBox(height: 6),
+                        BillInstallmentProgress(
                           bill: bill,
                           ledger: app.ledger,
                           onTap: () => showBillSchedule(
@@ -725,20 +777,45 @@ class BillsPage extends StatelessWidget {
                             now: app.clock(),
                           ),
                         ),
+                      ],
+                      const SizedBox(height: 16),
+                      PrimaryButton(
+                        'Record payment',
+                        onPressed: app.busy
+                            ? null
+                            : () => pushPocket<void>(
+                                context,
+                                BillPaymentPage(
+                                  app: app,
+                                  bill: bill,
+                                  dueDate: due,
+                                ),
+                              ),
                       ),
-                  ],
+                      Press(
+                        onPressed: app.busy
+                            ? null
+                            : () => pushPocket<void>(
+                                context,
+                                BillEditorPage(app: app, bill: bill),
+                              ),
+                        child: const Text('Edit bill'),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(height: 16),
+              ],
+              const SizedBox(height: 16),
+              SecondaryButton(
+                'Add a bill',
+                icon: CupertinoIcons.add,
+                onPressed: app.busy
+                    ? null
+                    : () => pushPocket<void>(context, BillEditorPage(app: app)),
               ),
-              const SizedBox(height: 12),
             ],
             const SizedBox(height: 16),
-            SecondaryButton(
-              'Add a bill',
-              icon: CupertinoIcons.add,
-              onPressed: app.busy
-                  ? null
-                  : () => pushPocket<void>(context, BillEditorPage(app: app)),
-            ),
           ],
         ),
       );

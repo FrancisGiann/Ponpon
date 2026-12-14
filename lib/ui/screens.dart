@@ -4224,7 +4224,7 @@ class _SettingsPageState extends State<SettingsPage>
                   const Rule(),
                   GroupRow(
                     'Haptics',
-                    subtitle: 'A light tap when you enter and save.',
+                    subtitle: 'A light tap on the keypad and when you save.',
                     trailing: PocketSwitch(
                       label: 'Haptics',
                       value: prefs.haptics,

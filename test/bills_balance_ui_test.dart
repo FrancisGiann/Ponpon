@@ -149,8 +149,26 @@ void main() {
           .data,
       '₱69.84',
     );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('bills-after-bills-value')))
+          .data,
+      '₱55.67',
+    );
     expect(find.text('Overdue once'), findsOneWidget);
+    expect(find.text('Paused bill'), findsNothing);
+    expect(find.text('Completed bill'), findsNothing);
     expect(recurring.nextDue(app.ledger), '2026-10-19');
+
+    await tester.tap(find.byKey(const ValueKey('bills-tab-history')));
+    await tester.pumpAndSettle();
+    expect(find.text('Paused bill'), findsOneWidget);
+    expect(find.text('Paused · edit to resume'), findsOneWidget);
+    expect(find.text('Completed bill'), findsOneWidget);
+    expect(find.text('Deleted bill'), findsNothing);
+    expect(find.text('Overdue once'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('bills-tab-upcoming')));
+    await tester.pumpAndSettle();
 
     expect(
       await app.recordBillPayment(
@@ -193,6 +211,10 @@ void main() {
           .data,
       '₱0.00',
     );
+    await tester.tap(find.byKey(const ValueKey('bills-tab-history')));
+    await tester.pumpAndSettle();
+    expect(find.text('No bill history yet'), findsOneWidget);
+    expect(find.text('Total to pay'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -242,8 +264,96 @@ void main() {
           .data,
       '₱0.00',
     );
-    expect(find.text('One-time bill'), findsOneWidget);
+    expect(find.text('One-time bill'), findsNothing);
     expect(find.text('Record payment'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('bills-tab-history')));
+    await tester.pumpAndSettle();
+    expect(find.text('One-time bill'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Balance after bills subtracts pending total from active wallets only',
+    (tester) async {
+      configure(tester, const Size(320, 640), scale: 1.5);
+      final pending = data.billWithId(
+        data.bill.copy(
+          name: 'Large bill',
+          centavos: 20000,
+          startDate: '2026-10-05',
+          frequency: BillFrequency.once,
+        ),
+        'large_bill',
+      );
+      final base = data.fixture();
+      final ledger = base.copy(
+        wallets: [Wallet.cash, Wallet.gcash.copy(archived: true)],
+        openings: {Wallet.cash: 10000, Wallet.gcash: 50000},
+        bills: [pending],
+      );
+      final app = data.controller(ledger);
+      await tester.pumpWidget(
+        PocketApp(
+          controller: app,
+          testHome: BillsPage(app: app),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(app.ledger.activeWalletBalance, 10000);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('bills-after-bills-value')))
+            .data,
+        '−₱100.00',
+      );
+      final balanceText = tester.widget<Text>(
+        find.byKey(const ValueKey('bills-after-bills-value')),
+      );
+      expect(
+        balanceText.style!.color,
+        Palette.of(tester.element(find.byType(BillsPage))).danger,
+      );
+      expect(
+        find.text('Across active wallets after these payments.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Bills balance uses a dash when there are no active wallets', (
+    tester,
+  ) async {
+    configure(tester, const Size(390, 844));
+    final base = data.fixture();
+    final app = data.controller(
+      base.copy(
+        wallets: [
+          for (final wallet in base.wallets) wallet.copy(archived: true),
+        ],
+      ),
+    );
+    await tester.pumpWidget(
+      PocketApp(
+        controller: app,
+        testHome: BillsPage(app: app),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('bills-after-bills-value')))
+          .data,
+      '—',
+    );
+    expect(
+      find.text(
+        'No active wallets · add or restore a wallet to see a tracked balance.',
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -469,7 +579,13 @@ void main() {
     expect(find.text('Payment 1'), findsOneWidget);
     expect(find.text('Payment 2'), findsOneWidget);
     expect(find.text('Next due'), findsOneWidget);
-    expect(find.text('Upcoming'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(SheetFrame).last,
+        matching: find.text('Upcoming'),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -593,9 +709,14 @@ void main() {
       isTrue,
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('bills-tab-history')));
+    await tester.pumpAndSettle();
     expect(tester.getSize(fill).width, closeTo(tester.getSize(track).width, 1));
 
     expect(await app.undo(), isTrue);
+    await tester.pumpAndSettle();
+    expect(track, findsNothing);
+    await tester.tap(find.byKey(const ValueKey('bills-tab-upcoming')));
     await tester.pumpAndSettle();
     expect(
       tester.getSize(fill).width,

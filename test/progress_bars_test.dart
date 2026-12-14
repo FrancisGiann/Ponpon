@@ -181,6 +181,8 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expectFill('loan-progress-list-fill', 'loan-progress-list-track', .25);
+      await tester.tap(find.byKey(const ValueKey('loans-tab-history')));
+      await tester.pumpAndSettle();
       final current = app.ledger.loan(loan.id)!;
       expect(
         await app.recordLoanRepayment(

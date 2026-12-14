@@ -494,7 +494,7 @@ class Preferences {
     this.theme = 'system',
     this.visualStyle = VisualStyle.original,
     this.reduceMotion = false,
-    this.haptics = true,
+    this.haptics = false,
     this.privatePreview = true,
     this.balanceWidgetVisible = false,
     this.widgetCategories = const ['food', 'travel', 'bills', 'shopping'],
@@ -576,7 +576,7 @@ class Preferences {
               .firstOrNull ??
           VisualStyle.original,
       reduceMotion: boolField(map, 'reduceMotion'),
-      haptics: boolField(map, 'haptics', fallback: true),
+      haptics: boolField(map, 'haptics', fallback: false),
       privatePreview: boolField(map, 'privatePreview', fallback: true),
       balanceWidgetVisible: boolField(
         map,

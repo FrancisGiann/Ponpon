@@ -72,6 +72,8 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  Future<void> hapticIfEnabled() => _hapticIfEnabled();
+
   Future<void> initialize() async {
     final result = await store.load();
     ledger = result.ledger;
