@@ -125,10 +125,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('No loans yet'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('loans-tab-history')));
+    await tester.tap(find.byKey(const ValueKey('loans-history-button')));
     await tester.pumpAndSettle();
     expect(find.text('No loan history yet'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('loans-tab-active')));
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.tap(
       find
@@ -150,6 +150,53 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final bills in [true, false]) {
+    testWidgets(
+      'Adventure history action fits enlarged narrow layout for ${bills ? 'Bills' : 'Loans'}',
+      (tester) async {
+        configure(tester, const Size(320, 640), scale: 1.5);
+        final ledger = Ledger.empty().copy(
+          preferences: const Preferences(
+            welcomed: true,
+            haptics: false,
+            reduceMotion: true,
+          ).copy(visualStyle: VisualStyle.adventure),
+        );
+        final app = AppController(store: MemoryLedgerStore(ledger))
+          ..ledger = ledger;
+        addTearDown(app.dispose);
+        await tester.pumpWidget(
+          PocketApp(
+            controller: app,
+            testHome: bills ? BillsPage(app: app) : LoansPage(app: app),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final button = find.byKey(
+          ValueKey(bills ? 'bills-history-button' : 'loans-history-button'),
+        );
+        expect(button, findsOneWidget);
+        expect(
+          find.byType(CupertinoSlidingSegmentedControl<bool>),
+          findsNothing,
+        );
+        expect(tester.getRect(button).right, lessThanOrEqualTo(320));
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(bills ? 'No bill history yet' : 'No loan history yet'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(button, findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 
   for (final style in [VisualStyle.original, VisualStyle.adventure]) {
     testWidgets('Loans separate Active and History in $style', (tester) async {
@@ -197,11 +244,18 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(LoansPage),
+          matching: find.byType(CupertinoSlidingSegmentedControl<bool>),
+        ),
+        findsNothing,
+      );
       expect(find.text('Projected balance'), findsOneWidget);
       expect(find.text('Ari'), findsOneWidget);
       expect(find.text('Zara'), findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey('loans-tab-history')));
+      await tester.tap(find.byKey(const ValueKey('loans-history-button')));
       await tester.pumpAndSettle();
       expect(find.text('Projected balance'), findsNothing);
       expect(find.text('Zara'), findsOneWidget);
@@ -224,7 +278,7 @@ void main() {
       expect(await app.undo(), isTrue);
       await tester.pumpAndSettle();
       expect(find.text('Ari'), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('loans-tab-active')));
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Ari'), findsOneWidget);
       expect(find.text('Zara'), findsNothing);

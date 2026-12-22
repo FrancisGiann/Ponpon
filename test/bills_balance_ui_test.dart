@@ -141,6 +141,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.byType(CupertinoSlidingSegmentedControl<bool>), findsNothing);
     expect(find.text('Total to pay'), findsOneWidget);
     expect(find.text('Next unpaid payment for each bill.'), findsOneWidget);
     expect(
@@ -160,15 +161,23 @@ void main() {
     expect(find.text('Completed bill'), findsNothing);
     expect(recurring.nextDue(app.ledger), '2026-10-19');
 
-    await tester.tap(find.byKey(const ValueKey('bills-tab-history')));
+    final scrollable = find.descendant(
+      of: find.byType(BillsPage),
+      matching: find.byType(Scrollable),
+    );
+    final position = tester.state<ScrollableState>(scrollable.first).position;
+    position.jumpTo(18);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('bills-history-button')));
     await tester.pumpAndSettle();
     expect(find.text('Paused bill'), findsOneWidget);
     expect(find.text('Paused · edit to resume'), findsOneWidget);
     expect(find.text('Completed bill'), findsOneWidget);
     expect(find.text('Deleted bill'), findsNothing);
     expect(find.text('Overdue once'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('bills-tab-upcoming')));
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    expect(position.pixels, 18);
 
     expect(
       await app.recordBillPayment(
@@ -211,7 +220,7 @@ void main() {
           .data,
       '₱0.00',
     );
-    await tester.tap(find.byKey(const ValueKey('bills-tab-history')));
+    await tester.tap(find.byKey(const ValueKey('bills-history-button')));
     await tester.pumpAndSettle();
     expect(find.text('No bill history yet'), findsOneWidget);
     expect(find.text('Total to pay'), findsNothing);
@@ -266,7 +275,7 @@ void main() {
     );
     expect(find.text('One-time bill'), findsNothing);
     expect(find.text('Record payment'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('bills-tab-history')));
+    await tester.tap(find.byKey(const ValueKey('bills-history-button')));
     await tester.pumpAndSettle();
     expect(find.text('One-time bill'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -709,14 +718,14 @@ void main() {
       isTrue,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('bills-tab-history')));
+    await tester.tap(find.byKey(const ValueKey('bills-history-button')));
     await tester.pumpAndSettle();
     expect(tester.getSize(fill).width, closeTo(tester.getSize(track).width, 1));
 
     expect(await app.undo(), isTrue);
     await tester.pumpAndSettle();
     expect(track, findsNothing);
-    await tester.tap(find.byKey(const ValueKey('bills-tab-upcoming')));
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(
       tester.getSize(fill).width,

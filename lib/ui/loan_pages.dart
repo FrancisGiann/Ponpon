@@ -1,105 +1,36 @@
 part of 'screens.dart';
 
-class LoansPage extends StatefulWidget {
+class LoansPage extends StatelessWidget {
   const LoansPage({super.key, required this.app});
   final AppController app;
 
   @override
-  State<LoansPage> createState() => _LoansPageState();
-}
-
-class _LoansPageState extends State<LoansPage> {
-  bool _showHistory = false;
-  AppController get app => widget.app;
-
-  Widget _tabs(BuildContext context, Palette p) => SizedBox(
-    width: double.infinity,
-    child: CupertinoSlidingSegmentedControl<bool>(
-      groupValue: _showHistory,
-      backgroundColor: p.adventure ? p.ink : p.line.withValues(alpha: .55),
-      thumbColor: p.adventure ? p.pixelGold : p.surface,
-      padding: const EdgeInsets.all(4),
-      onValueChanged: (value) {
-        if (value != null && value != _showHistory) {
-          setState(() => _showHistory = value);
-        }
-      },
-      children: {
-        false: SegmentLabel(
-          'Active',
-          key: const ValueKey('loans-tab-active'),
-          color: p.adventure
-              ? _showHistory
-                    ? p.surface
-                    : p.dark
-                    ? p.canvas
-                    : p.ink
-              : null,
-        ),
-        true: SegmentLabel(
-          'History',
-          key: const ValueKey('loans-tab-history'),
-          color: p.adventure
-              ? _showHistory
-                    ? p.dark
-                          ? p.canvas
-                          : p.ink
-                    : p.surface
-              : null,
-        ),
-      },
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final ledger = app.ledger;
-    final active = [...ledger.activeLoans]
-      ..sort(
-        (a, b) => a.borrower.toLowerCase().compareTo(b.borrower.toLowerCase()),
-      );
-    final outstanding = active
-        .where((loan) => !loan.completed(ledger))
-        .toList();
-    final completed = active.where((loan) => loan.completed(ledger)).toList();
-    final visibleLoans = _showHistory ? completed : outstanding;
-    final p = Palette.of(context);
-    if (p.adventure) {
-      return _adventureLoans(
-        context,
-        ledger,
-        visibleLoans,
-        active.isNotEmpty,
-        p,
-      );
-    }
-    return ListView(
-      key: const ValueKey('loans-scroll'),
-      padding: EdgeInsets.zero,
-      children: [
-        if (p.adventure)
-          AdventureSectionHeader(
-            title: 'Loans',
-            eyebrow: 'REPAYMENT TRACKER',
-            subtitle: 'Money owed to you · paid and remaining',
-            asset: 'assets/adventure/pixel_loans.png',
-            trailing: Press(
-              label: 'Add loan',
-              onPressed: app.busy
-                  ? null
-                  : () => pushPocket<void>(
-                      context,
-                      LoanEditorPage(app: app),
-                      modal: true,
-                    ),
-              color: p.ink,
-              raised: true,
-              radius: 2,
-              padding: const EdgeInsets.all(8),
-              child: Icon(CupertinoIcons.plus, color: p.pixelGold, size: 21),
-            ),
-          )
-        else
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: app,
+    builder: (context, _) {
+      final ledger = app.ledger;
+      final active = [...ledger.activeLoans]
+        ..sort(
+          (a, b) =>
+              a.borrower.toLowerCase().compareTo(b.borrower.toLowerCase()),
+        );
+      final outstanding = active
+          .where((loan) => !loan.completed(ledger))
+          .toList();
+      final p = Palette.of(context);
+      if (p.adventure) {
+        return _adventureLoans(
+          context,
+          ledger,
+          outstanding,
+          active.isNotEmpty,
+          p,
+        );
+      }
+      return ListView(
+        key: const ValueKey('loans-scroll'),
+        padding: EdgeInsets.zero,
+        children: [
           PageHeading(
             'Loans',
             subtitle: 'Money owed to you',
@@ -116,11 +47,14 @@ class _LoansPageState extends State<LoansPage> {
               child: Icon(CupertinoIcons.plus, color: p.accent, size: 22),
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: _tabs(context, p),
-        ),
-        if (!_showHistory)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: _HistoryAction(
+              buttonKey: const ValueKey('loans-history-button'),
+              onPressed: () =>
+                  pushPocket<void>(context, LoanHistoryPage(app: app)),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
             child: Surface(
@@ -131,20 +65,6 @@ class _LoansPageState extends State<LoansPage> {
                     'Projected balance',
                     style: textStyle(context, size: 14, color: p.secondary),
                   ),
-                  if (p.adventure) ...[
-                    const SizedBox(height: 4),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Image.asset(
-                        'assets/adventure/pixel_loans.png',
-                        width: 62,
-                        height: 62,
-                        fit: BoxFit.contain,
-                        filterQuality: FilterQuality.none,
-                        semanticLabel: 'Repayment trail illustration',
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: 8),
                   Text(
                     money(ledger.loanProjectionBalance),
@@ -164,50 +84,41 @@ class _LoansPageState extends State<LoansPage> {
               ),
             ),
           ),
-        if (visibleLoans.isEmpty)
-          Padding(
-            padding: EdgeInsets.all(24),
-            child: QuietMessage(
-              _showHistory
-                  ? 'No loan history yet'
-                  : active.isEmpty
-                  ? 'No loans yet'
-                  : 'No active loans',
-              _showHistory
-                  ? 'Fully repaid loans will appear here.'
-                  : active.isEmpty
-                  ? 'Track money someone owes you and record repayments as they arrive.'
-                  : 'Fully repaid loans are in History.',
-            ),
-          )
-        else ...[
-          _LoanSectionTitle(
-            _showHistory
-                ? 'Completed · ${visibleLoans.length}'
-                : '${visibleLoans.length} outstanding',
-          ),
-          for (final loan in visibleLoans)
+          if (outstanding.isEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
-              child: _LoanRow(
-                loan: loan,
-                ledger: ledger,
-                onTap: () => pushPocket<void>(
-                  context,
-                  LoanDetailPage(app: app, id: loan.id),
+              padding: const EdgeInsets.all(24),
+              child: QuietMessage(
+                active.isEmpty ? 'No loans yet' : 'No active loans',
+                active.isEmpty
+                    ? 'Track money someone owes you and record repayments as they arrive.'
+                    : 'Fully repaid loans are in History.',
+              ),
+            )
+          else ...[
+            _LoanSectionTitle('${outstanding.length} outstanding'),
+            for (final loan in outstanding)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
+                child: _LoanRow(
+                  loan: loan,
+                  ledger: ledger,
+                  onTap: () => pushPocket<void>(
+                    context,
+                    LoanDetailPage(app: app, id: loan.id),
+                  ),
                 ),
               ),
-            ),
+          ],
+          const SizedBox(height: 24),
         ],
-        const SizedBox(height: 24),
-      ],
-    );
-  }
+      );
+    },
+  );
 
   Widget _adventureLoans(
     BuildContext context,
     Ledger ledger,
-    List<Loan> visibleLoans,
+    List<Loan> outstanding,
     bool hasLoans,
     Palette p,
   ) => ListView(
@@ -241,78 +152,80 @@ class _LoansPageState extends State<LoansPage> {
       ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: _tabs(context, p),
+        child: _HistoryAction(
+          buttonKey: const ValueKey('loans-history-button'),
+          onPressed: () => pushPocket<void>(context, LoanHistoryPage(app: app)),
+        ),
       ),
       const SizedBox(height: 12),
-      if (!_showHistory)
-        PixelFrame(
-          key: const ValueKey('loan-projection-hud'),
-          fillColor: p.ink,
-          padding: const EdgeInsets.all(13),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Projected balance',
-                      style: textStyle(
-                        context,
-                        size: 10,
-                        weight: FontWeight.w900,
-                        color: p.dark ? p.canvas : p.pixelGold,
-                      ),
+      PixelFrame(
+        key: const ValueKey('loan-projection-hud'),
+        fillColor: p.ink,
+        padding: const EdgeInsets.all(13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Projected balance',
+                    style: textStyle(
+                      context,
+                      size: 10,
+                      weight: FontWeight.w900,
+                      color: p.dark ? p.canvas : p.pixelGold,
                     ),
                   ),
-                  Image.asset(
-                    'assets/adventure/pixel_loans.png',
-                    width: 42,
-                    height: 42,
-                    fit: BoxFit.contain,
-                    filterQuality: FilterQuality.none,
-                    excludeFromSemantics: true,
-                  ),
-                ],
-              ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  money(ledger.loanProjectionBalance),
-                  key: const ValueKey('loan-projection-balance'),
-                  style: textStyle(
-                    context,
-                    size: 32,
-                    weight: FontWeight.w800,
-                    color: p.surface,
-                    tabular: true,
-                  ),
+                ),
+                Image.asset(
+                  'assets/adventure/pixel_loans.png',
+                  width: 42,
+                  height: 42,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.none,
+                  excludeFromSemantics: true,
+                ),
+              ],
+            ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                money(ledger.loanProjectionBalance),
+                key: const ValueKey('loan-projection-balance'),
+                style: textStyle(
+                  context,
+                  size: 32,
+                  weight: FontWeight.w800,
+                  color: p.surface,
+                  tabular: true,
                 ),
               ),
-              const SizedBox(height: 8),
-              Container(height: 2, color: p.pixelGold.withValues(alpha: .7)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 14,
-                runSpacing: 5,
-                children: [
-                  _ProjectionFact(
-                    label: 'WALLETS',
-                    value: money(ledger.activeWalletBalance),
-                    labelColor: p.dark ? p.canvas : p.pixelGold,
-                  ),
-                  _ProjectionFact(
-                    label: 'OWED TO YOU',
-                    value: money(ledger.outstandingLoanPrincipal),
-                    labelColor: p.dark ? p.canvas : p.pixelGold,
-                  ),
-                ],
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 8),
+            Container(height: 2, color: p.pixelGold.withValues(alpha: .7)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 14,
+              runSpacing: 5,
+              children: [
+                _ProjectionFact(
+                  label: 'WALLETS',
+                  value: money(ledger.activeWalletBalance),
+                  labelColor: p.dark ? p.canvas : p.pixelGold,
+                ),
+                _ProjectionFact(
+                  label: 'OWED TO YOU',
+                  value: money(ledger.outstandingLoanPrincipal),
+                  labelColor: p.dark ? p.canvas : p.pixelGold,
+                ),
+              ],
+            ),
+          ],
         ),
-      if (visibleLoans.isEmpty) ...[
+      ),
+      if (outstanding.isEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: PixelFrame(
@@ -320,36 +233,28 @@ class _LoansPageState extends State<LoansPage> {
             padding: const EdgeInsets.all(16),
             child: Column(
               children: [
-                if (!_showHistory) ...[
-                  Image.asset(
-                    'assets/adventure/pixel_loans.png',
-                    width: 72,
-                    height: 72,
-                    fit: BoxFit.contain,
-                    filterQuality: FilterQuality.none,
-                    excludeFromSemantics: true,
-                  ),
-                  const SizedBox(height: 6),
-                ],
+                Image.asset(
+                  'assets/adventure/pixel_loans.png',
+                  width: 72,
+                  height: 72,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.none,
+                  excludeFromSemantics: true,
+                ),
+                const SizedBox(height: 6),
                 Text(
-                  _showHistory
-                      ? 'No loan history yet'
-                      : !hasLoans
-                      ? 'No borrowers yet'
-                      : 'No active loans',
+                  !hasLoans ? 'No borrowers yet' : 'No active loans',
                   style: textStyle(context, size: 17, weight: FontWeight.w800),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  _showHistory
-                      ? 'Fully repaid loans will appear here.'
-                      : !hasLoans
+                  !hasLoans
                       ? 'Add a person and follow repayments here.'
                       : 'Fully repaid loans are in History.',
                   textAlign: TextAlign.center,
                   style: textStyle(context, size: 13, color: p.secondary),
                 ),
-                if (!_showHistory && !hasLoans) ...[
+                if (!hasLoans) ...[
                   const SizedBox(height: 12),
                   PrimaryButton(
                     'Add first loan',
@@ -366,14 +271,10 @@ class _LoansPageState extends State<LoansPage> {
               ],
             ),
           ),
-        ),
-      ] else ...[
-        _LoanSectionTitle(
-          _showHistory
-              ? 'Completed · ${visibleLoans.length}'
-              : 'Active · ${visibleLoans.length}',
-        ),
-        for (final loan in visibleLoans)
+        )
+      else ...[
+        _LoanSectionTitle('Active · ${outstanding.length}'),
+        for (final loan in outstanding)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: _PixelBorrowerCard(
@@ -387,6 +288,64 @@ class _LoansPageState extends State<LoansPage> {
           ),
       ],
     ],
+  );
+}
+
+class LoanHistoryPage extends StatelessWidget {
+  const LoanHistoryPage({super.key, required this.app});
+  final AppController app;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: app,
+    builder: (context, _) {
+      final ledger = app.ledger;
+      final completed =
+          ledger.activeLoans.where((loan) => loan.completed(ledger)).toList()
+            ..sort(
+              (a, b) =>
+                  a.borrower.toLowerCase().compareTo(b.borrower.toLowerCase()),
+            );
+      final p = Palette.of(context);
+      return PocketPage(
+        'Loan history',
+        transitionBetweenRoutes: false,
+        child: ListView(
+          padding: EdgeInsets.all(p.adventure ? 12 : 24),
+          children: [
+            if (completed.isEmpty)
+              const QuietMessage(
+                'No loan history yet',
+                'Fully repaid loans will appear here.',
+              )
+            else ...[
+              _LoanSectionTitle('Completed · ${completed.length}'),
+              for (final loan in completed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: p.adventure
+                      ? _PixelBorrowerCard(
+                          loan: loan,
+                          ledger: ledger,
+                          onTap: () => pushPocket<void>(
+                            context,
+                            LoanDetailPage(app: app, id: loan.id),
+                          ),
+                        )
+                      : _LoanRow(
+                          loan: loan,
+                          ledger: ledger,
+                          onTap: () => pushPocket<void>(
+                            context,
+                            LoanDetailPage(app: app, id: loan.id),
+                          ),
+                        ),
+                ),
+            ],
+          ],
+        ),
+      );
+    },
   );
 }
 
@@ -1182,7 +1141,12 @@ class _LoanDetailPageState extends State<LoanDetailPage> {
 
   @override
   void dispose() {
-    widget.app.clearLoanCelebration(widget.id);
+    final app = widget.app;
+    final id = widget.id;
+    if (app.celebratedLoanId == id) {
+      // Notify listeners after the current widget tree has finished unmounting.
+      Future<void>.microtask(() => app.clearLoanCelebration(id));
+    }
     super.dispose();
   }
 

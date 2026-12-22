@@ -2983,14 +2983,22 @@ class _PlanPageState extends State<PlanPage> {
 }
 
 class PocketPage extends StatelessWidget {
-  const PocketPage(this.title, {super.key, required this.child, this.trailing});
+  const PocketPage(
+    this.title, {
+    super.key,
+    required this.child,
+    this.trailing,
+    this.transitionBetweenRoutes = true,
+  });
   final String title;
   final Widget child;
   final Widget? trailing;
+  final bool transitionBetweenRoutes;
   @override
   Widget build(BuildContext context) => CupertinoPageScaffold(
     backgroundColor: Palette.of(context).background,
     navigationBar: CupertinoNavigationBar(
+      transitionBetweenRoutes: transitionBetweenRoutes,
       middle: Text(
         title,
         style: textStyle(context, size: 17, weight: FontWeight.w600),

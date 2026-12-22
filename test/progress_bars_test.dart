@@ -181,7 +181,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expectFill('loan-progress-list-fill', 'loan-progress-list-track', .25);
-      await tester.tap(find.byKey(const ValueKey('loans-tab-history')));
+      await tester.tap(find.byKey(const ValueKey('loans-history-button')));
       await tester.pumpAndSettle();
       final current = app.ledger.loan(loan.id)!;
       expect(
@@ -194,10 +194,30 @@ void main() {
         isTrue,
       );
       await tester.pumpAndSettle();
-      expectFill('loan-progress-list-fill', 'loan-progress-list-track', 1);
+      expect(find.text('Ari'), findsOneWidget);
+      final historyTrack = find.descendant(
+        of: find.byType(LoanHistoryPage),
+        matching: find.byKey(const ValueKey('loan-progress-list-track')),
+      );
+      final historyFill = find.descendant(
+        of: find.byType(LoanHistoryPage),
+        matching: find.byKey(const ValueKey('loan-progress-list-fill')),
+      );
+      expect(
+        tester.getSize(historyFill).width,
+        closeTo(tester.getSize(historyTrack).width, .1),
+      );
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Ari').first);
       await tester.pumpAndSettle();
       expectFill('loan-progress-detail-fill', 'loan-progress-detail-track', 1);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Ari'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Ari'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
