@@ -2,7 +2,7 @@
 
 See where your pesos go with an offline budget tracker for Android.
 
-**[Download v0.2.29 ARM64 APK](https://github.com/FrancisGiann/Ponpon/releases/download/v0.2.29/Ponpon-0.2.29-code2032-arm64.apk)** · Android 8.0+
+**[Download v0.2.30 ARM64 APK](https://github.com/FrancisGiann/Ponpon/releases/download/v0.2.30/Ponpon-0.2.30-code2033-arm64.apk)** · Android 8.0+
 
 ## Screenshots
 
