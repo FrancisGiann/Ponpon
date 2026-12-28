@@ -610,22 +610,26 @@ class BillsPage extends StatelessWidget {
 
       return PocketPage(
         'Bills',
-        trailing: Press(
-          label: 'Add bill',
-          onPressed: app.busy
-              ? null
-              : () => pushPocket<void>(context, BillEditorPage(app: app)),
-          child: const Icon(CupertinoIcons.add),
-        ),
-        child: ListView(
-          padding: const EdgeInsets.all(24),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             _HistoryAction(
               buttonKey: const ValueKey('bills-history-button'),
               onPressed: () =>
                   pushPocket<void>(context, BillHistoryPage(app: app)),
             ),
-            const SizedBox(height: 12),
+            Press(
+              label: 'Add bill',
+              onPressed: app.busy
+                  ? null
+                  : () => pushPocket<void>(context, BillEditorPage(app: app)),
+              child: const Icon(CupertinoIcons.add),
+            ),
+          ],
+        ),
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
             MergeSemantics(child: totalCard),
             const SizedBox(height: 12),
             Text(
@@ -733,28 +737,15 @@ class _HistoryAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    return Align(
-      alignment: Alignment.centerRight,
-      child: Press(
-        key: buttonKey,
-        label: 'History',
-        onPressed: onPressed,
-        outlined: true,
-        color: p.adventure ? p.surface : p.tint,
-        radius: p.controlCorner(20),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(CupertinoIcons.clock, size: 16, color: p.accent),
-            const SizedBox(width: 6),
-            Text(
-              'History',
-              style: textStyle(context, size: 14, color: p.accent),
-            ),
-          ],
-        ),
-      ),
+    return Press(
+      key: buttonKey,
+      label: 'History',
+      onPressed: onPressed,
+      outlined: true,
+      color: p.adventure ? p.surface : p.tint,
+      radius: p.controlCorner(20),
+      padding: EdgeInsets.zero,
+      child: Icon(CupertinoIcons.clock, size: 21, color: p.accent),
     );
   }
 }

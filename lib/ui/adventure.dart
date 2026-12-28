@@ -40,9 +40,11 @@ class AdventureSectionHeader extends StatelessWidget {
     required this.subtitle,
     required this.asset,
     this.trailing,
+    this.hideAssetWhenNarrow = false,
   });
   final String title, eyebrow, subtitle, asset;
   final Widget? trailing;
+  final bool hideAssetWhenNarrow;
 
   @override
   Widget build(BuildContext context) {
@@ -61,57 +63,69 @@ class AdventureSectionHeader extends StatelessWidget {
           ],
         ),
         padding: const EdgeInsets.fromLTRB(10, 7, 6, 7),
-        child: Row(
-          children: [
-            Image.asset(
-              asset,
-              width: 42,
-              height: 42,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.none,
-              excludeFromSemantics: true,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    eyebrow.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textStyle(
-                      context,
-                      size: 9,
-                      weight: FontWeight.w800,
-                      color: p.amber,
-                    ).copyWith(letterSpacing: .4),
-                  ),
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textStyle(
-                      context,
-                      size: 22,
-                      weight: FontWeight.w800,
-                      color: p.surface,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: textStyle(context, size: 11, color: p.surface),
-                  ),
-                ],
-              ),
-            ),
-            if (trailing != null) ...[const SizedBox(width: 2), trailing!],
-          ],
-        ),
+        child: hideAssetWhenNarrow
+            ? LayoutBuilder(
+                builder: (context, constraints) =>
+                    content(context, showAsset: constraints.maxWidth >= 290),
+              )
+            : content(context, showAsset: true),
       ),
+    );
+  }
+
+  Widget content(BuildContext context, {required bool showAsset}) {
+    final p = Palette.of(context);
+    return Row(
+      children: [
+        if (showAsset) ...[
+          Image.asset(
+            asset,
+            width: 42,
+            height: 42,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.none,
+            excludeFromSemantics: true,
+          ),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                eyebrow.toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textStyle(
+                  context,
+                  size: 9,
+                  weight: FontWeight.w800,
+                  color: p.amber,
+                ).copyWith(letterSpacing: .4),
+              ),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textStyle(
+                  context,
+                  size: 22,
+                  weight: FontWeight.w800,
+                  color: p.surface,
+                ),
+              ),
+              Text(
+                subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: textStyle(context, size: 11, color: p.surface),
+              ),
+            ],
+          ),
+        ),
+        if (trailing != null) ...[const SizedBox(width: 2), trailing!],
+      ],
     );
   }
 }

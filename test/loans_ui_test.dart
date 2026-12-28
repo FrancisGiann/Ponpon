@@ -37,9 +37,12 @@ void main() {
     expect(find.text('Projected balance'), findsOneWidget);
 
     await tester.tap(
-      find
-          .descendant(of: find.byType(LoansPage), matching: find.byType(Press))
-          .first,
+      find.descendant(
+        of: find.byType(LoansPage),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Press && widget.label == 'Add loan',
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(CupertinoTextField).at(0), 'Ari');
@@ -131,9 +134,12 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.tap(
-      find
-          .descendant(of: find.byType(LoansPage), matching: find.byType(Press))
-          .first,
+      find.descendant(
+        of: find.byType(LoansPage),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Press && widget.label == 'Add loan',
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(CupertinoTextField).at(0), 'Ari');
@@ -182,6 +188,29 @@ void main() {
           findsNothing,
         );
         expect(tester.getRect(button).right, lessThanOrEqualTo(320));
+        final add = find.byWidgetPredicate(
+          (widget) =>
+              widget is Press &&
+              widget.label == (bills ? 'Add bill' : 'Add loan'),
+        );
+        expect(add, findsOneWidget);
+        expect(
+          tester.getCenter(button).dy,
+          closeTo(tester.getCenter(add).dy, 2),
+        );
+        expect(tester.getSize(button).width, greaterThanOrEqualTo(48));
+        // CupertinoNavigationBar constrains its trailing controls to 44dp.
+        expect(
+          tester.getSize(button).height,
+          greaterThanOrEqualTo(bills ? 44 : 48),
+        );
+        final summary = bills
+            ? find.text('Total to pay')
+            : find.byKey(const ValueKey('loan-projection-hud'));
+        expect(
+          tester.getTopLeft(summary).dy - tester.getBottomLeft(button).dy,
+          lessThan(100),
+        );
         await tester.tap(button);
         await tester.pumpAndSettle();
         expect(

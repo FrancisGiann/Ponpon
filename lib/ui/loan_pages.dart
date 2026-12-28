@@ -34,25 +34,27 @@ class LoansPage extends StatelessWidget {
           PageHeading(
             'Loans',
             subtitle: 'Money owed to you',
-            trailing: Press(
-              label: 'Add loan',
-              onPressed: app.busy
-                  ? null
-                  : () => pushPocket<void>(
-                      context,
-                      LoanEditorPage(app: app),
-                      modal: true,
-                    ),
-              padding: const EdgeInsets.all(10),
-              child: Icon(CupertinoIcons.plus, color: p.accent, size: 22),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: _HistoryAction(
-              buttonKey: const ValueKey('loans-history-button'),
-              onPressed: () =>
-                  pushPocket<void>(context, LoanHistoryPage(app: app)),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _HistoryAction(
+                  buttonKey: const ValueKey('loans-history-button'),
+                  onPressed: () =>
+                      pushPocket<void>(context, LoanHistoryPage(app: app)),
+                ),
+                Press(
+                  label: 'Add loan',
+                  onPressed: app.busy
+                      ? null
+                      : () => pushPocket<void>(
+                          context,
+                          LoanEditorPage(app: app),
+                          modal: true,
+                        ),
+                  padding: const EdgeInsets.all(10),
+                  child: Icon(CupertinoIcons.plus, color: p.accent, size: 22),
+                ),
+              ],
             ),
           ),
           Padding(
@@ -130,34 +132,37 @@ class LoansPage extends StatelessWidget {
         eyebrow: 'BORROWERS',
         subtitle: 'Track repayments',
         asset: 'assets/adventure/pixel_loans.png',
-        trailing: Press(
-          label: 'Add loan',
-          onPressed: app.busy
-              ? null
-              : () => pushPocket<void>(
-                  context,
-                  LoanEditorPage(app: app),
-                  modal: true,
-                ),
-          color: p.ink,
-          raised: true,
-          radius: 2,
-          padding: const EdgeInsets.all(8),
-          child: Icon(
-            CupertinoIcons.plus,
-            color: p.dark ? p.canvas : p.pixelGold,
-            size: 21,
-          ),
+        hideAssetWhenNarrow: true,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _HistoryAction(
+              buttonKey: const ValueKey('loans-history-button'),
+              onPressed: () =>
+                  pushPocket<void>(context, LoanHistoryPage(app: app)),
+            ),
+            Press(
+              label: 'Add loan',
+              onPressed: app.busy
+                  ? null
+                  : () => pushPocket<void>(
+                      context,
+                      LoanEditorPage(app: app),
+                      modal: true,
+                    ),
+              color: p.ink,
+              raised: true,
+              radius: 2,
+              padding: const EdgeInsets.all(8),
+              child: Icon(
+                CupertinoIcons.plus,
+                color: p.dark ? p.canvas : p.pixelGold,
+                size: 21,
+              ),
+            ),
+          ],
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: _HistoryAction(
-          buttonKey: const ValueKey('loans-history-button'),
-          onPressed: () => pushPocket<void>(context, LoanHistoryPage(app: app)),
-        ),
-      ),
-      const SizedBox(height: 12),
       PixelFrame(
         key: const ValueKey('loan-projection-hud'),
         fillColor: p.ink,
