@@ -28,7 +28,7 @@ class Palette {
   );
   Color tone(int light, int night) => Color(dark ? night : light);
   Color get background => switch (style) {
-    VisualStyle.adventure => tone(0xFFFFF2CB, 0xFF10251F),
+    VisualStyle.premium => tone(0xFFF7F6F3, 0xFF0A0B0E),
     VisualStyle.powderBlue => tone(0xFFEFF6FC, 0xFF142431),
     VisualStyle.notebook => tone(0xFFF6F1E5, 0xFF25231F),
     VisualStyle.midnight => const Color(0xFF0C1420),
@@ -38,7 +38,7 @@ class Palette {
     _ => tone(0xFFF6F4F1, 0xFF151416),
   };
   Color get surface => switch (style) {
-    VisualStyle.adventure => tone(0xFFFFF2CB, 0xFF193A32),
+    VisualStyle.premium => tone(0xFFFFFFFF, 0xFF15171C),
     VisualStyle.powderBlue => tone(0xFFF8FCFF, 0xFF1F3546),
     VisualStyle.notebook => tone(0xFFFFFCF4, 0xFF302C26),
     VisualStyle.midnight => const Color(0xFF152235),
@@ -48,7 +48,7 @@ class Palette {
     _ => tone(0xFFFFFFFF, 0xFF232125),
   };
   Color get ink => switch (style) {
-    VisualStyle.adventure => tone(0xFF18352D, 0xFFFFF0C5),
+    VisualStyle.premium => tone(0xFF141417, 0xFFF5F6FA),
     VisualStyle.powderBlue => tone(0xFF173447, 0xFFEDF7FF),
     VisualStyle.notebook => tone(0xFF302A23, 0xFFF5ECDD),
     VisualStyle.midnight => const Color(0xFFF0F5FF),
@@ -58,7 +58,7 @@ class Palette {
     _ => tone(0xFF27212A, 0xFFF7F3F1),
   };
   Color get secondary => switch (style) {
-    VisualStyle.adventure => tone(0xFF38554C, 0xFFC5D8B5),
+    VisualStyle.premium => tone(0xFF61636C, 0xFF9A9EAD),
     VisualStyle.powderBlue => tone(0xFF4B6274, 0xFFB8CCD9),
     VisualStyle.notebook => tone(0xFF685C4D, 0xFFC9BCA7),
     VisualStyle.midnight => const Color(0xFFB8C8DC),
@@ -68,7 +68,7 @@ class Palette {
     _ => tone(0xFF6A606F, 0xFFBBB3BD),
   };
   Color get line => switch (style) {
-    VisualStyle.adventure => tone(0xFF173C34, 0xFFDDB14D),
+    VisualStyle.premium => tone(0xFFE6E3DB, 0xFF252832),
     VisualStyle.powderBlue => tone(0xFFB7CBDA, 0xFF526B7E),
     VisualStyle.notebook => tone(0xFFCFC3AC, 0xFF716958),
     VisualStyle.midnight => const Color(0xFF455A76),
@@ -78,7 +78,7 @@ class Palette {
     _ => tone(0xFFE5DFE7, 0xFF3F3943),
   };
   Color get accent => switch (style) {
-    VisualStyle.adventure => tone(0xFF1C5741, 0xFFEBC75E),
+    VisualStyle.premium => tone(0xFF1B56E8, 0xFF5B9BFF),
     VisualStyle.powderBlue => tone(0xFF244E6D, 0xFFB7D9F1),
     VisualStyle.notebook => tone(0xFF55432B, 0xFFE3C895),
     VisualStyle.midnight => const Color(0xFFC1DCFF),
@@ -88,7 +88,7 @@ class Palette {
     _ => tone(0xFF5B315D, 0xFFE9CCE6),
   };
   Color get onAccent => switch (style) {
-    VisualStyle.adventure => tone(0xFFFFF3CE, 0xFF1D382F),
+    VisualStyle.premium => tone(0xFFFFFFFF, 0xFF0A162E),
     VisualStyle.powderBlue => tone(0xFFFFFFFF, 0xFF122B3D),
     VisualStyle.notebook => tone(0xFFFFFFFF, 0xFF302519),
     VisualStyle.midnight => const Color(0xFF10233D),
@@ -98,7 +98,7 @@ class Palette {
     _ => tone(0xFFFFFFFF, 0xFF322235),
   };
   Color get tint => switch (style) {
-    VisualStyle.adventure => tone(0xFFE6D69D, 0xFF35584B),
+    VisualStyle.premium => tone(0xFFEAF0FF, 0xFF1E2C47),
     VisualStyle.powderBlue => tone(0xFFD8EAF6, 0xFF304F66),
     VisualStyle.notebook => tone(0xFFEDE1CA, 0xFF4B4030),
     VisualStyle.midnight => const Color(0xFF243D5B),
@@ -108,7 +108,7 @@ class Palette {
     _ => tone(0xFFF0E8F1, 0xFF382E3C),
   };
   double get cardRadius => switch (style) {
-    VisualStyle.adventure => 4,
+    VisualStyle.premium => 24,
     VisualStyle.powderBlue => 28,
     VisualStyle.notebook || VisualStyle.midnight => 12,
     VisualStyle.moss => 16,
@@ -117,7 +117,7 @@ class Palette {
     _ => 20,
   };
   double get controlRadius => switch (style) {
-    VisualStyle.adventure => 4,
+    VisualStyle.premium => 16,
     VisualStyle.powderBlue => 24,
     VisualStyle.notebook || VisualStyle.midnight => 10,
     VisualStyle.moss => 14,
@@ -126,7 +126,7 @@ class Palette {
     _ => 16,
   };
   double get sheetRadius => switch (style) {
-    VisualStyle.adventure => 8,
+    VisualStyle.premium => 30,
     VisualStyle.powderBlue => 34,
     VisualStyle.notebook => 18,
     VisualStyle.midnight => 16,
@@ -136,7 +136,7 @@ class Palette {
     _ => 30,
   };
   double get navRadius => switch (style) {
-    VisualStyle.adventure => 4,
+    VisualStyle.premium => 32,
     VisualStyle.powderBlue => 30,
     VisualStyle.notebook || VisualStyle.midnight => 14,
     VisualStyle.moss => 20,
@@ -145,7 +145,7 @@ class Palette {
     _ => 26,
   };
   double get surfaceBorderWidth => switch (style) {
-    VisualStyle.adventure => 2,
+    VisualStyle.premium => 1,
     VisualStyle.original => .75,
     VisualStyle.powderBlue => 1,
     VisualStyle.notebook => 1.15,
@@ -162,8 +162,8 @@ class Palette {
       ? 13
       : style == VisualStyle.powderBlue
       ? 18
-      : style == VisualStyle.adventure
-      ? 17
+      : style == VisualStyle.premium
+      ? 14
       : style == VisualStyle.moss
       ? 12
       : style == VisualStyle.clay
@@ -171,18 +171,48 @@ class Palette {
       : 8;
   Border? get border =>
       style == VisualStyle.original ? null : Border.all(color: line);
-  Color get green => tone(0xFF246D53, 0xFFADE2C8);
-  Color get greenTint => tone(0xFFE8F3EC, 0xFF263C33);
-  Color get blue => tone(0xFF285B8C, 0xFFBBD7FF);
-  Color get blueTint => tone(0xFFEAF1FA, 0xFF29374C);
-  Color get danger => tone(0xFFAA3429, 0xFFFFBAB3);
-  Color get amber => tone(0xFF84551C, 0xFFEFCF9C);
-  Color get pixelGold =>
-      style == VisualStyle.adventure ? tone(0xFFFFD35B, 0xFFEFCF9C) : amber;
-  Color get canvas => style == VisualStyle.adventure
-      ? tone(0xFF103A2F, 0xFF10251F)
-      : background;
-  bool get adventure => style == VisualStyle.adventure;
+  Color get green => style == VisualStyle.premium
+      ? tone(0xFF0D7D47, 0xFF34D38B)
+      : tone(0xFF246D53, 0xFFADE2C8);
+  Color get greenTint => style == VisualStyle.premium
+      ? tone(0xFFE7F6EE, 0xFF142E23)
+      : tone(0xFFE8F3EC, 0xFF263C33);
+  Color get blue => style == VisualStyle.premium
+      ? tone(0xFF1B56E8, 0xFF7AB2FF)
+      : tone(0xFF285B8C, 0xFFBBD7FF);
+  Color get blueTint => style == VisualStyle.premium
+      ? tone(0xFFEAF0FF, 0xFF1B2942)
+      : tone(0xFFEAF1FA, 0xFF29374C);
+  Color get danger => style == VisualStyle.premium
+      ? tone(0xFFC92A1E, 0xFFFF7B7B)
+      : tone(0xFFAA3429, 0xFFFFBAB3);
+  Color get amber => style == VisualStyle.premium
+      ? tone(0xFF8E5410, 0xFFF3C97A)
+      : tone(0xFF84551C, 0xFFEFCF9C);
+  Color get canvas => background;
+  bool get premium => style == VisualStyle.premium;
+  List<BoxShadow>? get cardShadows => style == VisualStyle.premium
+      ? dark
+            ? const [
+                BoxShadow(
+                  color: Color(0x52000000),
+                  blurRadius: 24,
+                  offset: Offset(0, 10),
+                ),
+              ]
+            : const [
+                BoxShadow(
+                  color: Color(0x0D141417),
+                  blurRadius: 20,
+                  offset: Offset(0, 8),
+                ),
+                BoxShadow(
+                  color: Color(0x08141417),
+                  blurRadius: 4,
+                  offset: Offset(0, 2),
+                ),
+              ]
+      : null;
 }
 
 /// Static, low-contrast decoration stays behind content and never receives input.
@@ -211,15 +241,27 @@ class SurfaceDetail extends CustomPainter {
         false,
         paint,
       );
-    } else if (palette.style == VisualStyle.adventure) {
-      final glow = Paint()
-        ..color = palette.amber.withValues(alpha: .09)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
-      canvas.drawCircle(Offset(size.width - 28, 16), 8, glow);
-      paint.strokeWidth = .7;
-      for (var i = 0; i < 3; i++) {
-        canvas.drawCircle(Offset(size.width - 28 + i * 7, 16), 1.4, paint);
-      }
+    } else if (palette.style == VisualStyle.clay) {
+      paint.strokeWidth = 1.2;
+      canvas.drawArc(
+        Rect.fromLTWH(size.width - 54, -10, 48, 48),
+        .35,
+        2.0,
+        false,
+        paint,
+      );
+    } else if (palette.style == VisualStyle.premium) {
+      final sheen = Paint()
+        ..color = palette.accent.withValues(alpha: palette.dark ? .08 : .045)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2;
+      canvas.drawArc(
+        Rect.fromLTWH(size.width - 76, -24, 92, 92),
+        1.1,
+        1.6,
+        false,
+        sheen,
+      );
     }
   }
 
@@ -293,7 +335,7 @@ TextStyle textStyle(
     VisualStyle.moss => size >= 28 ? -.5 : 0,
     VisualStyle.clay => size >= 28 ? -.6 : -.05,
     VisualStyle.graphite => size >= 28 ? -.7 : -.1,
-    VisualStyle.adventure => size >= 28 ? -.55 : -.05,
+    VisualStyle.premium => size >= 28 ? -.75 : -.2,
   },
   fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
 );
@@ -306,6 +348,7 @@ class PocketTextField extends StatelessWidget {
     this.placeholder,
     this.maxLength,
     this.keyboardType,
+    this.textInputAction,
     this.onChanged,
     this.onSubmitted,
     this.autofocus = false,
@@ -317,6 +360,7 @@ class PocketTextField extends StatelessWidget {
   final String? placeholder;
   final int? maxLength;
   final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
   final ValueChanged<String>? onChanged, onSubmitted;
   final bool autofocus, money, compact;
   final TextCapitalization textCapitalization;
@@ -330,6 +374,7 @@ class PocketTextField extends StatelessWidget {
       placeholder: placeholder,
       maxLength: maxLength,
       keyboardType: keyboardType,
+      textInputAction: textInputAction,
       onChanged: onChanged,
       onSubmitted: onSubmitted,
       autofocus: autofocus,
@@ -365,13 +410,21 @@ TextStyle formLabelStyle(BuildContext context) => textStyle(
 
 IconData categoryIcon(String? icon) => switch (icon) {
   'food' => CupertinoIcons.cart,
+  'coffee' => CupertinoIcons.flame,
   'travel' => CupertinoIcons.car,
   'bills' => CupertinoIcons.bolt,
+  'utilities' => CupertinoIcons.drop,
   'shopping' => CupertinoIcons.bag,
   'health' => CupertinoIcons.heart,
+  'fitness' => CupertinoIcons.sportscourt,
   'fun' => CupertinoIcons.ticket,
   'home' => CupertinoIcons.house,
   'school' => CupertinoIcons.book,
+  'work' => CupertinoIcons.briefcase,
+  'tech' => CupertinoIcons.desktopcomputer,
+  'pets' => CupertinoIcons.paw,
+  'gift' => CupertinoIcons.gift,
+  'savings' => CupertinoIcons.tray_arrow_down,
   'income' => CupertinoIcons.arrow_down_left,
   _ => CupertinoIcons.square_grid_2x2,
 };
@@ -395,17 +448,35 @@ Color walletColor(BuildContext context, Wallet wallet) {
   };
 }
 
-Color categoryColor(BuildContext context, String? icon) {
+Color categoryColor(
+  BuildContext context,
+  String? icon, {
+  String? colorOverride,
+}) {
   final p = Palette.of(context);
+  if (colorOverride != null) {
+    return switch (colorOverride) {
+      'blue' => p.blue,
+      'green' => p.green,
+      'amber' => p.amber,
+      'rose' => p.danger,
+      'slate' => p.secondary,
+      _ => p.accent,
+    };
+  }
   return switch (icon) {
-    'food' || 'home' => p.accent,
-    'travel' || 'school' => p.blue,
-    'bills' || 'shopping' => p.amber,
-    'health' || 'income' => p.green,
-    'fun' => p.danger,
+    'food' || 'home' || 'coffee' || 'pets' => p.accent,
+    'travel' || 'school' || 'utilities' || 'tech' => p.blue,
+    'bills' || 'shopping' || 'work' => p.amber,
+    'health' || 'income' || 'savings' || 'fitness' => p.green,
+    'fun' || 'gift' => p.danger,
     _ => p.secondary,
   };
 }
+
+/// Resolves a [Category]'s effective display color, honoring custom [Category.color].
+Color categoryDisplayColor(BuildContext context, Category? category) =>
+    categoryColor(context, category?.icon, colorOverride: category?.color);
 
 class IconTile extends StatelessWidget {
   const IconTile(this.icon, {super.key, this.color, this.size = 38});
@@ -676,8 +747,6 @@ class _PressState extends State<Press> {
   Widget build(BuildContext context) {
     final reduced = MotionScope.of(context);
     final p = Palette.of(context);
-    final adventureRaised = p.adventure && widget.raised;
-    final adventureOutlined = p.adventure && widget.outlined;
     final interactive = Listener(
       onPointerDown: (_) {
         if (mounted && widget.onPressed != null) {
@@ -694,56 +763,18 @@ class _PressState extends State<Press> {
         scale: pressed && !reduced ? .985 : 1,
         duration: Duration(milliseconds: reduced ? 0 : (pressed ? 90 : 220)),
         curve: pressed ? Curves.easeOutCubic : Curves.easeOutBack,
-        child: Container(
-          decoration: adventureRaised
-              ? BoxDecoration(
-                  color: widget.onPressed == null
-                      ? p.line
-                      : p.accent.withValues(alpha: .76),
-                  borderRadius: BorderRadius.circular(
-                    widget.radius ?? p.controlRadius,
-                  ),
-                  border: Border.all(color: p.ink, width: 1.5),
-                  boxShadow: [
-                    BoxShadow(
-                      color: p.ink.withValues(alpha: .55),
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                )
-              : adventureOutlined
-              ? BoxDecoration(
-                  color: p.surface,
-                  borderRadius: BorderRadius.circular(
-                    widget.radius ?? p.controlRadius,
-                  ),
-                  border: Border.all(
-                    color: p.line,
-                    width: p.adventure ? 2 : 1.2,
-                  ),
-                )
-              : null,
-          padding: adventureRaised && widget.onPressed != null
-              ? const EdgeInsets.only(bottom: 3)
-              : EdgeInsets.zero,
-          child: Transform.translate(
-            offset: Offset(0, pressed && !reduced && adventureRaised ? 2 : 0),
-            child: CupertinoButton(
-              padding: widget.padding,
-              color: p.adventure && pressed && !widget.raised
-                  ? p.tint
-                  : widget.color,
-              borderRadius: BorderRadius.circular(
-                widget.radius ?? p.controlRadius,
-              ),
-              minimumSize: const Size(48, 48),
-              disabledColor: p.line,
-              onPressed: widget.onPressed,
-              child: DefaultTextStyle(
-                style: textStyle(context, weight: FontWeight.w600),
-                child: widget.child,
-              ),
-            ),
+        child: CupertinoButton(
+          padding: widget.padding,
+          color: widget.color,
+          borderRadius: BorderRadius.circular(
+            widget.radius ?? p.controlRadius,
+          ),
+          minimumSize: const Size(48, 48),
+          disabledColor: p.line,
+          onPressed: widget.onPressed,
+          child: DefaultTextStyle(
+            style: textStyle(context, weight: FontWeight.w600),
+            child: widget.child,
           ),
         ),
       ),
@@ -821,7 +852,7 @@ class SecondaryButton extends StatelessWidget {
     final p = Palette.of(context);
     return Press(
       onPressed: onPressed,
-      color: p.adventure ? p.surface : p.tint,
+      color: p.tint,
       outlined: true,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -859,6 +890,7 @@ class Surface extends StatelessWidget {
     this.roundTop = true,
     this.roundBottom = true,
     this.detailBand = false,
+    this.backgroundDetail = false,
     this.color,
     this.edgeColor,
     this.elevated = false,
@@ -869,11 +901,15 @@ class Surface extends StatelessWidget {
 
   /// Reserve a small decorative strip above the content when a preview needs it.
   final bool detailBand;
+
+  /// Paint subtle behind-the-content style texture without shifting layout.
+  final bool backgroundDetail;
   final Color? color, edgeColor;
   final bool elevated;
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
+    final inner = Padding(padding: padding, child: child);
     final contents = detailBand
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -883,10 +919,33 @@ class Surface extends StatelessWidget {
                 height: 28,
                 child: CustomPaint(painter: SurfaceDetail(p)),
               ),
-              Padding(padding: padding, child: child),
+              inner,
             ],
           )
-        : Padding(padding: padding, child: child);
+        : backgroundDetail
+        ? Stack(
+            children: [
+              Positioned.fill(
+                child: ExcludeSemantics(
+                  child: IgnorePointer(
+                    child: CustomPaint(painter: SurfaceDetail(p)),
+                  ),
+                ),
+              ),
+              inner,
+            ],
+          )
+        : inner;
+    final shadows = elevated
+        ? (p.cardShadows ??
+              [
+                BoxShadow(
+                  color: p.ink.withValues(alpha: .08),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ])
+        : (p.premium && roundTop && roundBottom ? p.cardShadows : null);
     return Container(
       decoration: BoxDecoration(
         color: color ?? p.surface,
@@ -916,15 +975,7 @@ class Surface extends StatelessWidget {
                 )
               : BorderSide.none,
         ),
-        boxShadow: elevated
-            ? [
-                BoxShadow(
-                  color: p.ink.withValues(alpha: .08),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ]
-            : null,
+        boxShadow: shadows,
       ),
       clipBehavior: Clip.antiAlias,
       child: contents,
@@ -977,28 +1028,39 @@ class GroupRow extends StatelessWidget {
     super.key,
     this.subtitle,
     this.icon,
+    this.iconColor,
     this.trailing,
     this.selected,
     this.onTap,
     this.danger = false,
     this.last = false,
+    this.barFraction,
+    this.barColor,
   });
   final String title;
   final String? subtitle;
   final IconData? icon;
+  final Color? iconColor;
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool danger, last;
   final bool? selected;
+  final double? barFraction;
+  final Color? barColor;
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
+    final reduced = MotionScope.of(context);
     final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       child: Row(
         children: [
           if (icon != null) ...[
-            IconTile(icon!, color: danger ? p.danger : p.accent, size: 32),
+            IconTile(
+              icon!,
+              color: danger ? p.danger : (iconColor ?? p.accent),
+              size: 32,
+            ),
             const SizedBox(width: 14),
           ],
           Expanded(
@@ -1014,6 +1076,31 @@ class GroupRow extends StatelessWidget {
                   Text(
                     subtitle!,
                     style: textStyle(context, size: 13, color: p.secondary),
+                  ),
+                ],
+                if (barFraction != null) ...[
+                  const SizedBox(height: 7),
+                  Container(
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: p.line.withValues(alpha: .55),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: AnimatedFractionallySizedBox(
+                        duration: Duration(milliseconds: reduced ? 0 : 280),
+                        curve: Curves.easeOutCubic,
+                        widthFactor: barFraction!.clamp(0.0, 1.0),
+                        heightFactor: 1,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: barColor ?? p.accent,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ],
@@ -1080,7 +1167,16 @@ class QuietMessage extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
       child: Column(
         children: [
-          Icon(icon, size: 36, color: p.accent),
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: p.tint,
+              shape: BoxShape.circle,
+              border: Border.all(color: p.accent.withValues(alpha: .16)),
+            ),
+            child: Icon(icon, size: 28, color: p.accent),
+          ),
           const SizedBox(height: 16),
           Text(
             title,
@@ -1305,8 +1401,12 @@ class EntryRow extends StatelessWidget {
     final transfer = entry.kind == EntryKind.transfer;
     final title = loan != null
         ? entry.loanAction == LoanAction.issued
-              ? 'Loan to ${loan.borrower}'
-              : 'Repayment from ${loan.borrower}'
+              ? (loan.isPayable
+                    ? 'Borrowed from ${loan.borrower}'
+                    : 'Loan to ${loan.borrower}')
+              : (loan.isPayable
+                    ? 'Paid back ${loan.borrower}'
+                    : 'Repayment from ${loan.borrower}')
         : entry.adjustment != null
         ? 'Balance adjustment'
         : transfer
@@ -1318,6 +1418,14 @@ class EntryRow extends StatelessWidget {
             : entry.kind == EntryKind.expense
             ? '−'
             : ''}${money(entry.centavos)}';
+    final resolvedCategoryColor =
+        entry.kind == EntryKind.income && category?.color == null
+        ? p.green
+        : categoryColor(
+            context,
+            category?.icon,
+            colorOverride: category?.color,
+          );
     return Press(
       onPressed: onTap,
       label:
@@ -1333,12 +1441,9 @@ class EntryRow extends StatelessWidget {
                   ? p.blueTint
                   : transfer
                   ? p.blueTint
-                  : entry.kind == EntryKind.income
+                  : entry.kind == EntryKind.income && category?.color == null
                   ? p.greenTint
-                  : categoryColor(
-                      context,
-                      category?.icon,
-                    ).withValues(alpha: .10),
+                  : resolvedCategoryColor.withValues(alpha: .10),
               borderRadius: BorderRadius.circular(p.badgeRadius),
             ),
             child: Icon(
@@ -1354,9 +1459,7 @@ class EntryRow extends StatelessWidget {
                   ? p.blue
                   : transfer
                   ? p.blue
-                  : entry.kind == EntryKind.income
-                  ? p.green
-                  : categoryColor(context, category?.icon),
+                  : resolvedCategoryColor,
             ),
           ),
           const SizedBox(width: 12),
@@ -1395,6 +1498,129 @@ class EntryRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class AnimatedMoneyText extends StatelessWidget {
+  const AnimatedMoneyText(
+    this.centavos, {
+    super.key,
+    this.textKey,
+    this.empty = false,
+    this.masked = false,
+    required this.style,
+  });
+  final int centavos;
+  final Key? textKey;
+  final bool empty;
+  final bool masked;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    if (empty || masked) {
+      return Text(empty ? '—' : '₱••••••', key: textKey, style: style);
+    }
+    final reduced = MotionScope.of(context);
+    return TweenAnimationBuilder<int>(
+      tween: IntTween(begin: centavos, end: centavos),
+      duration: Duration(milliseconds: reduced ? 0 : 280),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, _) =>
+          Text(money(value), key: textKey, style: style),
+    );
+  }
+}
+
+class SwipeableEntryRow extends StatelessWidget {
+  const SwipeableEntryRow({
+    super.key,
+    required this.entry,
+    required this.ledger,
+    this.onTap,
+    this.onDelete,
+    this.onRepeat,
+  });
+  final Entry entry;
+  final Ledger ledger;
+  final VoidCallback? onTap;
+  final VoidCallback? onDelete;
+  final VoidCallback? onRepeat;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final reduced = MotionScope.of(context);
+    final row = EntryRow(entry: entry, ledger: ledger, onTap: onTap);
+    if (onDelete == null && onRepeat == null) return row;
+    final direction = onRepeat != null && onDelete != null
+        ? DismissDirection.horizontal
+        : onDelete != null
+        ? DismissDirection.endToStart
+        : DismissDirection.startToEnd;
+    return Dismissible(
+      key: ValueKey('swipe-entry-${entry.id}'),
+      direction: direction,
+      movementDuration: reduced
+          ? Duration.zero
+          : const Duration(milliseconds: 180),
+      resizeDuration: reduced ? null : const Duration(milliseconds: 180),
+      background: Container(
+        color: p.tint,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(CupertinoIcons.arrow_2_circlepath, color: p.accent, size: 18),
+            const SizedBox(width: 8),
+            Text(
+              'Repeat',
+              style: textStyle(
+                context,
+                size: 13,
+                weight: FontWeight.w600,
+                color: p.accent,
+              ),
+            ),
+          ],
+        ),
+      ),
+      secondaryBackground: Container(
+        color: p.danger.withValues(alpha: .14),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        alignment: Alignment.centerRight,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Delete',
+              style: textStyle(
+                context,
+                size: 13,
+                weight: FontWeight.w600,
+                color: p.danger,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(CupertinoIcons.trash, color: p.danger, size: 18),
+          ],
+        ),
+      ),
+      confirmDismiss: (dir) async {
+        if (dir == DismissDirection.startToEnd) {
+          onRepeat?.call();
+          return false;
+        }
+        return onDelete != null;
+      },
+      onDismissed: (dir) {
+        if (dir == DismissDirection.endToStart) {
+          onDelete?.call();
+        }
+      },
+      child: row,
     );
   }
 }

@@ -10,8 +10,8 @@ import 'data/coordinated_store.dart';
 import 'data/background_allowance.dart';
 import 'domain/ledger.dart';
 import 'ui/design.dart';
-import 'ui/adventure.dart';
 import 'ui/entry_page.dart';
+import 'ui/premium_chrome.dart';
 import 'ui/screens.dart';
 
 void main() {
@@ -205,9 +205,10 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
     if (!mounted || navigator.currentState == null) return;
     if (request['bills'] == true) {
       if (app.entryVisible || app.repeatOpening || quickOpening || app.busy) {
-        app.feedback = 'Finish the current action before opening bills.';
-        app.feedbackUndo = false;
-        app.publish();
+        app.notifyFeedback(
+          'Finish the current action before opening bills.',
+          tone: FeedbackTone.warning,
+        );
         return;
       }
       quickOpening = true;
@@ -231,9 +232,10 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
         : null;
     if (app.entryVisible || app.repeatOpening || quickOpening || app.busy) {
       if (app.draft?.dirty == true) {
-        app.feedback = 'An entry is in progress. Finish it first.';
-        app.feedbackUndo = false;
-        app.publish();
+        app.notifyFeedback(
+          'An entry is in progress. Finish it first.',
+          tone: FeedbackTone.warning,
+        );
       } else if (app.draft != null &&
           app.ledger.category(id)?.archived == false) {
         app.draft!.categoryId = id;
@@ -338,9 +340,7 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
           final reduced =
               app.ledger.preferences.reduceMotion ||
               MediaQuery.disableAnimationsOf(context);
-          final systemIcons = p.adventure
-              ? Brightness.light
-              : brightness == Brightness.dark
+          final systemIcons = brightness == Brightness.dark
               ? Brightness.light
               : Brightness.dark;
           return VisualStyleScope(
@@ -360,7 +360,7 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
                   child: Stack(
                     children: [
                       child!,
-                      AdventureRewardOverlay(app: app),
+                      PremiumMilestoneOverlay(app: app),
                       FeedbackBanner(app: app),
                     ],
                   ),
@@ -386,10 +386,38 @@ class FeedbackBanner extends StatefulWidget {
   State<FeedbackBanner> createState() => _FeedbackBannerState();
 }
 
-class _FeedbackBannerState extends State<FeedbackBanner> {
+class _FeedbackBannerState extends State<FeedbackBanner>
+    with SingleTickerProviderStateMixin {
   Timer? timer;
   int? lastId;
   int? dismissedId;
+  String? shownMessage;
+  int? shownId;
+  bool shownUndo = false;
+  FeedbackTone shownTone = FeedbackTone.success;
+  late final AnimationController motion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    reverseDuration: const Duration(milliseconds: 160),
+  )..addStatusListener((status) {
+      if (status == AnimationStatus.dismissed &&
+          mounted &&
+          widget.app.feedback == null) {
+        setState(() {
+          shownMessage = null;
+          shownId = null;
+        });
+      }
+    });
+
+  bool get _reduced =>
+      widget.app.ledger.preferences.reduceMotion ||
+      WidgetsBinding
+          .instance
+          .platformDispatcher
+          .accessibilityFeatures
+          .disableAnimations;
+
   @override
   void initState() {
     super.initState();
@@ -399,14 +427,42 @@ class _FeedbackBannerState extends State<FeedbackBanner> {
 
   void changed() {
     final id = widget.app.feedbackId;
-    if (lastId == id) return;
-    lastId = id;
-    dismissedId = null;
-    timer?.cancel();
-    if (widget.app.feedback != null) {
-      timer = Timer(const Duration(seconds: 7), () {
-        if (mounted) widget.app.clearFeedback(id);
-      });
+    final nextMessage = widget.app.feedback;
+    if (lastId != id) {
+      lastId = id;
+      dismissedId = null;
+      timer?.cancel();
+      if (nextMessage != null) {
+        shownMessage = nextMessage;
+        shownId = id;
+        shownUndo = widget.app.feedbackUndo;
+        shownTone = widget.app.feedbackTone;
+        if (_reduced) {
+          motion.value = 1;
+        } else {
+          motion.forward(from: 0);
+        }
+        timer = Timer(const Duration(seconds: 7), () {
+          if (mounted) widget.app.clearFeedback(id);
+        });
+      } else if (shownMessage != null) {
+        if (_reduced) {
+          motion.value = 0;
+          shownMessage = null;
+          shownId = null;
+        } else {
+          motion.reverse();
+        }
+      }
+    } else if (nextMessage == null && shownMessage != null) {
+      timer?.cancel();
+      if (_reduced) {
+        motion.value = 0;
+        shownMessage = null;
+        shownId = null;
+      } else {
+        motion.reverse();
+      }
     }
     if (mounted) setState(() {});
   }
@@ -415,100 +471,144 @@ class _FeedbackBannerState extends State<FeedbackBanner> {
   void dispose() {
     timer?.cancel();
     widget.app.removeListener(changed);
+    motion.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final feedback = widget.app.feedback;
-    final feedbackId = widget.app.feedbackId;
-    if (feedback == null || dismissedId == feedbackId) {
+    final p = Palette.of(context);
+    if (p.premium && widget.app.milestoneReward != null) {
       return const SizedBox.shrink();
     }
-    final p = Palette.of(context);
+    final activeMessage = widget.app.feedback ?? shownMessage;
+    final activeId = widget.app.feedback != null ? widget.app.feedbackId : shownId;
+    if (activeMessage == null ||
+        activeId == null ||
+        dismissedId == activeId) {
+      return const SizedBox.shrink();
+    }
+    final tone = widget.app.feedback != null
+        ? widget.app.feedbackTone
+        : shownTone;
+    final undo = widget.app.feedback != null
+        ? widget.app.feedbackUndo
+        : shownUndo;
+    final (icon, iconColor) = switch (tone) {
+      FeedbackTone.success => (CupertinoIcons.checkmark_circle_fill, p.green),
+      FeedbackTone.warning => (
+        CupertinoIcons.exclamationmark_triangle_fill,
+        p.amber,
+      ),
+      FeedbackTone.info => (CupertinoIcons.info_circle_fill, p.accent),
+    };
+    final curve = CurvedAnimation(
+      parent: motion,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
     return Positioned(
       left: 24,
       right: 24,
-      bottom: MediaQuery.paddingOf(context).bottom + 90,
-      child: Dismissible(
-        key: ValueKey('feedback-$feedbackId'),
-        direction: DismissDirection.horizontal,
-        movementDuration: MotionScope.of(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 180),
-        resizeDuration: MotionScope.of(context)
-            ? null
-            : const Duration(milliseconds: 180),
-        onDismissed: (_) {
-          setState(() => dismissedId = feedbackId);
-          widget.app.clearFeedback(feedbackId);
-        },
-        child: Semantics(
-          liveRegion: true,
-          child: Container(
-            decoration: BoxDecoration(
-              color: p.surface,
-              borderRadius: BorderRadius.circular(p.cardRadius),
-              border: p.border,
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF000000).withValues(alpha: .12),
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-            child: Row(
-              children: [
-                Icon(
-                  CupertinoIcons.checkmark_circle_fill,
-                  color: p.green,
-                  size: 22,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(feedback, style: textStyle(context, size: 14)),
-                ),
-                if (widget.app.feedbackUndo)
-                  Press(
-                    label: 'Undo last change',
-                    onPressed: widget.app.busy
-                        ? null
-                        : () async {
-                            if (widget.app.busy ||
-                                !widget.app.feedbackUndo ||
-                                widget.app.feedbackId != feedbackId) {
-                              return;
-                            }
-                            await widget.app.undo();
-                          },
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 10,
+      bottom: MediaQuery.paddingOf(context).bottom + 94,
+      child: IgnorePointer(
+        ignoring: widget.app.feedback == null,
+        child: FadeTransition(
+          opacity: curve,
+          child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, .25),
+            end: Offset.zero,
+          ).animate(curve),
+          child: Dismissible(
+            key: ValueKey('feedback-$activeId'),
+            direction: DismissDirection.horizontal,
+            movementDuration: MotionScope.of(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            resizeDuration: MotionScope.of(context)
+                ? null
+                : const Duration(milliseconds: 180),
+            onDismissed: (_) {
+              setState(() {
+                dismissedId = activeId;
+                shownMessage = null;
+              });
+              widget.app.clearFeedback(activeId);
+            },
+            child: Semantics(
+              liveRegion: true,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: p.surface,
+                  borderRadius: BorderRadius.circular(p.cardRadius),
+                  border: p.border,
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF000000).withValues(alpha: .12),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6),
                     ),
-                    child: Text(
-                      'Undo',
-                      style: textStyle(
-                        context,
-                        size: 14,
-                        weight: FontWeight.w600,
-                        color: p.accent,
+                  ],
+                ),
+                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      icon,
+                      key: ValueKey('feedback-icon-${tone.name}'),
+                      color: iconColor,
+                      size: 22,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        activeMessage,
+                        style: textStyle(context, size: 14),
                       ),
                     ),
-                  ),
-                Press(
-                  label: 'Dismiss feedback',
-                  onPressed: () => widget.app.clearFeedback(feedbackId),
-                  padding: const EdgeInsets.all(10),
-                  child: Icon(
-                    CupertinoIcons.xmark,
-                    color: p.secondary,
-                    size: 16,
-                  ),
+                    if (undo)
+                      Press(
+                        label: 'Undo last change',
+                        onPressed: widget.app.busy
+                            ? null
+                            : () async {
+                                if (widget.app.busy ||
+                                    !widget.app.feedbackUndo ||
+                                    widget.app.feedbackId != activeId) {
+                                  return;
+                                }
+                                await widget.app.undo();
+                              },
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 10,
+                        ),
+                        child: Text(
+                          'Undo',
+                          style: textStyle(
+                            context,
+                            size: 14,
+                            weight: FontWeight.w600,
+                            color: p.accent,
+                          ),
+                        ),
+                      ),
+                    Press(
+                      label: 'Dismiss feedback',
+                      onPressed: () => widget.app.clearFeedback(activeId),
+                      padding: const EdgeInsets.all(10),
+                      child: Icon(
+                        CupertinoIcons.xmark,
+                        color: p.secondary,
+                        size: 16,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
+          ),
           ),
         ),
       ),

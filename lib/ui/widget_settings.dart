@@ -404,7 +404,7 @@ class _WidgetFrame extends StatelessWidget {
 
   Widget _categoryTile(BuildContext context, Category category) {
     final p = Palette.of(context);
-    final color = categoryColor(context, category.icon);
+    final color = categoryDisplayColor(context, category);
     return Container(
       decoration: BoxDecoration(
         color: p.tint,

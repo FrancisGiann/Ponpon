@@ -1,7 +1,7 @@
 part of 'screens.dart';
 
 String visualStyleName(VisualStyle style) => switch (style) {
-  VisualStyle.adventure => 'PonPon Adventure',
+  VisualStyle.premium => 'Premium',
   VisualStyle.original => 'Original',
   VisualStyle.powderBlue => 'Powder Blue',
   VisualStyle.notebook => 'Notebook',
@@ -12,7 +12,8 @@ String visualStyleName(VisualStyle style) => switch (style) {
 };
 
 String visualStyleDescription(VisualStyle style) => switch (style) {
-  VisualStyle.adventure => 'Parchment, forest greens and a lantern-lit night for your everyday ledger.',
+  VisualStyle.premium =>
+    'Apple-Wallet physical cards, frosted floating bar, and fluid motion.',
   VisualStyle.original => 'Warm neutrals, soft cards and familiar purple.',
   VisualStyle.powderBlue =>
     'Airy blue surfaces, quiet cloud details and generous curves.',
@@ -115,8 +116,8 @@ class _StylePreview extends StatelessWidget {
                         );
                       }
                     },
-              child: style == VisualStyle.adventure
-                  ? _AdventureStyleCard(selected: selected)
+              child: style == VisualStyle.premium
+                  ? _PremiumStyleCard(selected: selected)
                   : Surface(
                       detailBand:
                           style == VisualStyle.powderBlue ||
@@ -209,31 +210,17 @@ class _StylePreview extends StatelessWidget {
   }
 }
 
-class _AdventureStyleCard extends StatelessWidget {
-  const _AdventureStyleCard({required this.selected});
+class _PremiumStyleCard extends StatelessWidget {
+  const _PremiumStyleCard({required this.selected});
   final bool selected;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    const selectedBadgeInk = Color(0xFF18352D);
-    return Container(
-      decoration: BoxDecoration(
-        color: p.surface,
-        border: Border.all(
-          color: selected ? p.pixelGold : p.line,
-          width: selected ? 4 : 2,
-        ),
-        boxShadow: selected
-            ? [
-                BoxShadow(
-                  color: p.ink.withValues(alpha: .35),
-                  offset: const Offset(0, 4),
-                ),
-              ]
-            : null,
-      ),
-      padding: const EdgeInsets.all(7),
+    return Surface(
+      elevated: true,
+      edgeColor: selected ? p.accent : p.line,
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -241,31 +228,34 @@ class _AdventureStyleCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'PonPon Adventure',
-                  style: textStyle(context, size: 18, weight: FontWeight.w800),
+                  'Premium',
+                  style: textStyle(context, size: 22, weight: FontWeight.w700),
                 ),
               ),
               Container(
-                color: selected ? p.pixelGold : p.ink,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(
+                  color: selected ? p.accent : p.tint,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       selected
-                          ? CupertinoIcons.check_mark
+                          ? CupertinoIcons.checkmark_circle_fill
                           : CupertinoIcons.sparkles,
                       size: 13,
-                      color: selected ? selectedBadgeInk : p.surface,
+                      color: selected ? p.onAccent : p.accent,
                     ),
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 5),
                     Text(
-                      selected ? 'CURRENT' : 'PREVIEW',
+                      selected ? 'ACTIVE' : 'FLAGSHIP',
                       style: textStyle(
                         context,
-                        size: 9,
-                        weight: FontWeight.w900,
-                        color: selected ? selectedBadgeInk : p.surface,
+                        size: 10,
+                        weight: FontWeight.w700,
+                        color: selected ? p.onAccent : p.accent,
                       ),
                     ),
                   ],
@@ -273,194 +263,184 @@ class _AdventureStyleCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Text(
-            visualStyleDescription(VisualStyle.adventure),
-            style: textStyle(context, size: 12, color: p.secondary),
+            visualStyleDescription(VisualStyle.premium),
+            style: textStyle(context, size: 14, color: p.secondary),
           ),
-          const SizedBox(height: 9),
-          // The nested HUD is illustrative and excluded from semantics; keep
-          // its miniature controls at their designed size while the actual
-          // card title and description scale for accessibility.
+          const SizedBox(height: 14),
+          // Illustrative miniature wallet deck & floating bar preview.
           MediaQuery.withNoTextScaling(
-            child: Builder(
-              builder: (previewContext) => Column(
-                children: [
-                  PixelFrame(
-                    fillColor: p.ink,
-                    padding: const EdgeInsets.all(3),
-                    child: SizedBox(
-                      height: 126,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Image.asset(
-                            'assets/adventure/overworld.png',
-                            fit: BoxFit.cover,
-                            filterQuality: FilterQuality.none,
-                            excludeFromSemantics: true,
-                          ),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  p.ink.withValues(alpha: .94),
-                                  p.ink.withValues(alpha: .70),
-                                  p.ink.withValues(alpha: .20),
-                                  p.ink.withValues(alpha: .91),
-                                ],
-                                stops: const [0, .28, .62, 1],
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.all(7),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(
-                                  children: [
-                                    Image.asset(
-                                      'assets/adventure/pixel_companion.png',
-                                      width: 27,
-                                      height: 27,
-                                      fit: BoxFit.contain,
-                                      filterQuality: FilterQuality.none,
-                                      excludeFromSemantics: true,
-                                    ),
-                                    const SizedBox(width: 5),
-                                    Expanded(
-                                      child: Text(
-                                        'TODAY · PONPON VILLAGE',
-                                        style: textStyle(
-                                          previewContext,
-                                          size: 9,
-                                          weight: FontWeight.w900,
-                                          color: p.pixelGold,
-                                        ),
-                                      ),
-                                    ),
-                                    Icon(
-                                      CupertinoIcons.gear_alt_fill,
-                                      color: p.surface,
-                                      size: 15,
-                                    ),
-                                  ],
-                                ),
-                                const Spacer(),
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'WALLET BALANCE',
-                                            style: textStyle(
-                                              previewContext,
-                                              size: 8,
-                                              weight: FontWeight.w800,
-                                              color: p.pixelGold,
-                                            ),
-                                          ),
-                                          Text(
-                                            '₱6,327.50',
-                                            style: textStyle(
-                                              previewContext,
-                                              size: 20,
-                                              weight: FontWeight.w900,
-                                              color: p.surface,
-                                              tabular: true,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Container(
-                                      color: p.accent,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 9,
-                                        vertical: 7,
-                                      ),
-                                      child: Text(
-                                        '+ ADD ENTRY',
-                                        style: textStyle(
-                                          previewContext,
-                                          size: 9,
-                                          weight: FontWeight.w900,
-                                          color: p.surface,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+            child: ExcludeSemantics(
+              child: IgnorePointer(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: p.background,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: p.line),
                   ),
-                  const SizedBox(height: 3),
-                  ExcludeSemantics(
-                    child: IgnorePointer(
-                      child: PixelFrame(
-                        fillColor: p.ink,
-                        padding: const EdgeInsets.all(3),
-                        child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        height: 104,
+                        child: Stack(
+                          clipBehavior: Clip.none,
                           children: [
-                            for (final (index, label) in [
-                              (0, 'Today'),
-                              (1, 'History'),
-                              (2, 'Plan'),
-                              (3, 'Loans'),
-                            ])
-                              Expanded(
-                                child: Container(
-                                  color: selected && index == 0
-                                      ? p.accent
-                                      : p.ink,
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 5,
-                                  ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        [
-                                          CupertinoIcons.house,
-                                          CupertinoIcons.list_bullet,
-                                          CupertinoIcons.chart_bar,
-                                          CupertinoIcons.person_2,
-                                        ][index],
-                                        size: 14,
-                                        color: p.surface,
-                                      ),
-                                      Text(
-                                        label,
-                                        style: textStyle(
-                                          previewContext,
-                                          size: 8,
-                                          weight: index == 0
-                                              ? FontWeight.w800
-                                              : FontWeight.w500,
-                                          color: p.surface,
-                                        ),
-                                      ),
+                            Positioned(
+                              top: 0,
+                              left: 10,
+                              right: 10,
+                              child: Container(
+                                height: 52,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(14),
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      Color(0xFF0A1411),
+                                      Color(0xFF10281F),
                                     ],
                                   ),
                                 ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Maya',
+                                      style: textStyle(
+                                        context,
+                                        size: 11,
+                                        weight: FontWeight.w700,
+                                        color: const Color(0xFFF8FAFC),
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    Text(
+                                      'maya',
+                                      style: textStyle(
+                                        context,
+                                        size: 10,
+                                        weight: FontWeight.w800,
+                                        color: const Color(0xFF22E58A),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
+                            ),
+                            Positioned(
+                              top: 26,
+                              left: 0,
+                              right: 0,
+                              child: Container(
+                                height: 76,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(16),
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Color(0xFF0055D4),
+                                      Color(0xFF0072F5),
+                                      Color(0xFF003B9E),
+                                    ],
+                                  ),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Color(0x28000000),
+                                      blurRadius: 12,
+                                      offset: Offset(0, 5),
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Text(
+                                          'GCash',
+                                          style: textStyle(
+                                            context,
+                                            size: 12,
+                                            weight: FontWeight.w700,
+                                            color: const Color(0xFFFFFFFF),
+                                          ),
+                                        ),
+                                        const Spacer(),
+                                        Text(
+                                          'E-WALLET',
+                                          style: textStyle(
+                                            context,
+                                            size: 8,
+                                            weight: FontWeight.w700,
+                                            color: const Color(0xFF7DD3FC),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const Spacer(),
+                                    Text(
+                                      '₱12,480.00',
+                                      style: textStyle(
+                                        context,
+                                        size: 18,
+                                        weight: FontWeight.w700,
+                                        tabular: true,
+                                        color: const Color(0xFFFFFFFF),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 10),
+                      Container(
+                        height: 36,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: p.surface.withValues(alpha: .92),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: p.line),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Icon(CupertinoIcons.house_fill, size: 15, color: p.accent),
+                            Icon(CupertinoIcons.list_bullet, size: 15, color: p.secondary),
+                            Container(
+                              width: 24,
+                              height: 24,
+                              decoration: BoxDecoration(
+                                color: p.accent,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                CupertinoIcons.plus,
+                                size: 14,
+                                color: p.onAccent,
+                              ),
+                            ),
+                            Icon(CupertinoIcons.chart_bar, size: 15, color: p.secondary),
+                            Icon(CupertinoIcons.person_2, size: 15, color: p.secondary),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),

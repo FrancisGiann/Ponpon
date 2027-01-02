@@ -15,6 +15,7 @@ class _WalletEditorState extends State<WalletEditorPage> {
   );
   late String icon = widget.wallet?.icon ?? 'wallet',
       color = widget.wallet?.color ?? 'plum';
+  late String? cardStyle = widget.wallet?.cardStyle;
   String? error;
   @override
   void dispose() {
@@ -28,6 +29,7 @@ class _WalletEditorState extends State<WalletEditorPage> {
       label: name.text.trim(),
       icon: icon,
       color: color,
+      cardStyle: cardStyle,
       archived:
           widget.app.ledger.wallet(Wallet.reference(id))?.archived ?? false,
       removed: widget.app.ledger.wallet(Wallet.reference(id))?.removed ?? false,
@@ -50,6 +52,7 @@ class _WalletEditorState extends State<WalletEditorPage> {
       return PocketPage(
         current == null ? 'New wallet' : 'Wallet settings',
         child: ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.all(24),
           children: [
             Text(
@@ -64,41 +67,110 @@ class _WalletEditorState extends State<WalletEditorPage> {
             const SizedBox(height: 24),
             ValueListenableBuilder<TextEditingValue>(
               valueListenable: name,
-              builder: (context, value, _) => Center(
-                child: Column(
-                  children: [
-                    IconTile(
-                      walletIcon(icon),
-                      color: walletColor(
-                        context,
-                        Wallet(id: id, label: '', color: color),
-                      ),
-                      size: 72,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      value.text.trim().isEmpty
-                          ? 'New wallet'
-                          : value.text.trim(),
-                      textAlign: TextAlign.center,
-                      style: textStyle(
-                        context,
-                        size: 21,
-                        weight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              builder: (context, value, _) {
+                final previewWallet = Wallet(
+                  id: id,
+                  label: value.text.trim().isEmpty
+                      ? 'New wallet'
+                      : value.text.trim(),
+                  icon: icon,
+                  color: color,
+                  cardStyle: cardStyle,
+                );
+                final previewBalance = current == null
+                    ? 0
+                    : app.ledger.calculate(current).balance;
+                return WalletCard(
+                  key: const ValueKey('wallet-editor-preview'),
+                  wallet: previewWallet,
+                  balance: previewBalance,
+                  compact: true,
+                );
+              },
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
             PocketTextField(
               key: const ValueKey('wallet-name'),
               controller: name,
               maxLength: 30,
+              textInputAction: TextInputAction.done,
               placeholder: 'Wallet name, e.g. Maya',
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
+            Text(
+              'Card design',
+              style: textStyle(context, weight: FontWeight.w600),
+            ),
+            const SizedBox(height: 10),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final presetId in [null, ...walletCardStyles]) ...[
+                    Builder(
+                      builder: (context) {
+                        final selected = cardStyle == presetId;
+                        final swatch = presetId == null
+                            ? p.accent
+                            : walletCardPreset(presetId).swatchColor;
+                        final label = presetId == null
+                            ? 'Auto'
+                            : walletCardStyleName(presetId);
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Press(
+                            key: ValueKey(
+                              'wallet-card-style-${presetId ?? 'auto'}',
+                            ),
+                            label:
+                                '$label card design${selected ? ', selected' : ''}',
+                            color: selected ? p.tint : p.surface,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            radius: 16,
+                            onPressed: app.busy
+                                ? null
+                                : () => setState(() => cardStyle = presetId),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 16,
+                                  height: 16,
+                                  decoration: BoxDecoration(
+                                    color: swatch,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: p.line,
+                                      width: 1,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 7),
+                                Text(
+                                  label,
+                                  style: textStyle(
+                                    context,
+                                    size: 13,
+                                    weight: selected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: selected ? p.accent : p.ink,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
             Text('Icon', style: textStyle(context, weight: FontWeight.w600)),
             const SizedBox(height: 12),
             Wrap(
@@ -301,119 +373,177 @@ class _DirectEntryButtonsState extends State<DirectEntryButtonsPage> {
             ErrorLine(error),
             Surface(
               padding: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  for (var i = 0; i < wallets.length; i++) ...[
-                    Builder(
-                      builder: (context) {
-                        final wallet = wallets[i],
-                            index = selected.indexOf(wallets[i].id);
-                        final enabled = index >= 0;
-                        return Padding(
-                          key: ValueKey('direct-row-${wallet.id}'),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Semantics(
-                                  checked: enabled,
-                                  child: Press(
-                                    key: ValueKey('direct-toggle-${wallet.id}'),
-                                    label:
-                                        '${wallet.label}, direct entry button${enabled ? ', position ${index + 1}' : ''}',
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 12,
-                                    ),
-                                    onPressed: app.busy
-                                        ? null
-                                        : () => update(
-                                            enabled
-                                                ? selected
-                                                      .where(
-                                                        (id) => id != wallet.id,
-                                                      )
-                                                      .toList()
-                                                : [...selected, wallet.id],
-                                          ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          enabled
-                                              ? CupertinoIcons
-                                                    .checkmark_circle_fill
-                                              : CupertinoIcons.circle,
-                                          color: enabled
-                                              ? p.accent
-                                              : p.secondary,
-                                          size: 24,
-                                        ),
-                                        const SizedBox(width: 12),
-                                        IconTile(
-                                          walletIcon(wallet.icon),
-                                          color: walletColor(context, wallet),
-                                          size: 32,
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: Text(
-                                            wallet.label,
-                                            style: textStyle(
-                                              context,
-                                              size: 15,
-                                              weight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+              child: Builder(
+                builder: (context) {
+                  final enabledWallets = [
+                    for (final id in selected)
+                      ...wallets.where((w) => w.id == id),
+                  ];
+                  final disabledWallets = wallets
+                      .where((w) => !selected.contains(w.id))
+                      .toList();
+                  Widget buildRow(
+                    Wallet wallet,
+                    int index,
+                    bool enabled,
+                    bool isLast,
+                  ) => Column(
+                    key: ValueKey('direct-row-${wallet.id}'),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          children: [
+                            if (enabled)
+                              ReorderableDragStartListener(
+                                index: index,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 12,
+                                  ),
+                                  child: Icon(
+                                    CupertinoIcons.line_horizontal_3,
+                                    size: 16,
+                                    color: p.secondary,
                                   ),
                                 ),
                               ),
-                              if (enabled) ...[
-                                Press(
-                                  key: ValueKey('direct-up-${wallet.id}'),
-                                  label: 'Move ${wallet.label} earlier',
-                                  padding: const EdgeInsets.all(12),
-                                  onPressed: app.busy || index == 0
+                            Expanded(
+                              child: Semantics(
+                                checked: enabled,
+                                child: Press(
+                                  key: ValueKey('direct-toggle-${wallet.id}'),
+                                  label:
+                                      '${wallet.label}, direct entry button${enabled ? ', position ${index + 1}' : ''}',
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 12,
+                                  ),
+                                  onPressed: app.busy
                                       ? null
-                                      : () => move(wallet.id, -1),
-                                  child: Icon(
-                                    CupertinoIcons.chevron_up,
-                                    size: 18,
-                                    color: p.accent,
+                                      : () => update(
+                                          enabled
+                                              ? selected
+                                                    .where(
+                                                      (id) => id != wallet.id,
+                                                    )
+                                                    .toList()
+                                              : [...selected, wallet.id],
+                                        ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        enabled
+                                            ? CupertinoIcons
+                                                  .checkmark_circle_fill
+                                            : CupertinoIcons.circle,
+                                        color: enabled
+                                            ? p.accent
+                                            : p.secondary,
+                                        size: 24,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      IconTile(
+                                        walletIcon(wallet.icon),
+                                        color: walletColor(context, wallet),
+                                        size: 32,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          wallet.label,
+                                          style: textStyle(
+                                            context,
+                                            size: 15,
+                                            weight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                Press(
-                                  key: ValueKey('direct-down-${wallet.id}'),
-                                  label: 'Move ${wallet.label} later',
-                                  padding: const EdgeInsets.all(12),
-                                  onPressed:
-                                      app.busy || index == selected.length - 1
-                                      ? null
-                                      : () => move(wallet.id, 1),
-                                  child: Icon(
-                                    CupertinoIcons.chevron_down,
-                                    size: 18,
-                                    color: p.accent,
-                                  ),
+                              ),
+                            ),
+                            if (enabled) ...[
+                              Press(
+                                key: ValueKey('direct-up-${wallet.id}'),
+                                label: 'Move ${wallet.label} earlier',
+                                padding: const EdgeInsets.all(12),
+                                onPressed: app.busy || index == 0
+                                    ? null
+                                    : () => move(wallet.id, -1),
+                                child: Icon(
+                                  CupertinoIcons.chevron_up,
+                                  size: 18,
+                                  color: p.accent,
                                 ),
-                              ],
+                              ),
+                              Press(
+                                key: ValueKey('direct-down-${wallet.id}'),
+                                label: 'Move ${wallet.label} later',
+                                padding: const EdgeInsets.all(12),
+                                onPressed:
+                                    app.busy || index == selected.length - 1
+                                    ? null
+                                    : () => move(wallet.id, 1),
+                                child: Icon(
+                                  CupertinoIcons.chevron_down,
+                                  size: 18,
+                                  color: p.accent,
+                                ),
+                              ),
                             ],
-                          ),
-                        );
-                      },
-                    ),
-                    if (i < wallets.length - 1)
-                      const Padding(
-                        padding: EdgeInsets.only(left: 24),
-                        child: Rule(),
+                          ],
+                        ),
                       ),
-                  ],
-                ],
+                      if (!isLast)
+                        const Padding(
+                          padding: EdgeInsets.only(left: 24),
+                          child: Rule(),
+                        ),
+                    ],
+                  );
+
+                  return Column(
+                    children: [
+                      if (enabledWallets.isNotEmpty)
+                        CustomScrollView(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          slivers: [
+                            SliverReorderableList(
+                              itemCount: enabledWallets.length,
+                              onReorderItem: (oldIndex, newIndex) {
+                                if (app.busy) return;
+                                final ids = [...selected];
+                                final item = ids.removeAt(oldIndex);
+                                ids.insert(newIndex, item);
+                                update(ids);
+                              },
+                              itemBuilder: (context, index) => buildRow(
+                                enabledWallets[index],
+                                index,
+                                true,
+                                index == enabledWallets.length - 1 &&
+                                    disabledWallets.isEmpty,
+                              ),
+                            ),
+                          ],
+                        ),
+                      for (var i = 0; i < disabledWallets.length; i++)
+                        buildRow(
+                          disabledWallets[i],
+                          -1,
+                          false,
+                          i == disabledWallets.length - 1,
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
             const SizedBox(height: 16),
