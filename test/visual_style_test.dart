@@ -357,9 +357,7 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          await tester.ensureVisible(find.text('Add an entry').first);
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Add an entry').first);
+          await tester.tap(find.byKey(const ValueKey('premium-add-entry')));
           await tester.pumpAndSettle();
           await tester.tap(find.byKey(const ValueKey('entry-kind-income')));
           await tester.pumpAndSettle();
@@ -558,7 +556,7 @@ void main() {
         final target = find.byKey(ValueKey('style-${style.name}'));
         await tester.scrollUntilVisible(
           target,
-          style == VisualStyle.adventure ? 400 : -400,
+          style == VisualStyle.premium ? 400 : -400,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.ensureVisible(target);

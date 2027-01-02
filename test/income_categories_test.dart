@@ -246,7 +246,7 @@ void main() {
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(PocketApp(controller: app));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Add an entry').first);
+      await tester.tap(find.byKey(const ValueKey('premium-add-entry')));
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(

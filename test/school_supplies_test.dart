@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_entry/domain/ledger.dart';
 import 'package:pocket_entry/main.dart';
+import 'package:pocket_entry/ui/design.dart';
 import 'package:pocket_entry/ui/entry_page.dart';
 
 import 'ui_test.dart' show configure, fixture, loadFonts, synthetic;
@@ -246,12 +247,21 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('All categories'));
     await tester.pumpAndSettle();
-    expect(find.text('School supplies'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('School supplies')).dy,
-      lessThan(tester.getTopLeft(find.text('Other')).dy),
+    final sheet = find.byType(SheetFrame);
+    final schoolInPicker = find.descendant(
+      of: sheet,
+      matching: find.text('School supplies'),
     );
-    await tester.tap(find.text('School supplies'));
+    final otherInPicker = find.descendant(
+      of: sheet,
+      matching: find.text('Other'),
+    );
+    expect(schoolInPicker, findsOneWidget);
+    expect(
+      tester.getTopLeft(schoolInPicker).dy,
+      lessThan(tester.getTopLeft(otherInPicker).dy),
+    );
+    await tester.tap(schoolInPicker);
     await tester.pumpAndSettle();
     expect(app.draft!.categoryId, 'school_supplies');
     await tester.tap(find.byKey(const ValueKey('key-1')));

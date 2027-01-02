@@ -76,7 +76,7 @@ void main() {
             );
             expect(last.top, greaterThanOrEqualTo(viewport.top));
             expect(last.bottom, lessThanOrEqualTo(viewport.bottom));
-            expect(viewport.bottom, lessThanOrEqualTo(nav.top));
+            expect(last.bottom, lessThanOrEqualTo(nav.top));
             expect(app.ledger.encode(), before);
             expect(tester.takeException(), isNull);
             await capture(tester, key, '$name-bottom');

@@ -2,8 +2,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_entry/app_controller.dart';
 import 'package:pocket_entry/data/storage.dart';
-import 'package:pocket_entry/domain/adventure.dart';
 import 'package:pocket_entry/domain/ledger.dart';
+import 'package:pocket_entry/domain/milestones.dart';
 import 'package:pocket_entry/main.dart';
 
 import 'ui_test.dart' show loadFonts;
@@ -16,7 +16,7 @@ void main() {
   ) async {
     final ledger = Ledger.empty().copy(
       preferences: const Preferences(
-        visualStyle: VisualStyle.adventure,
+        visualStyle: VisualStyle.premium,
         reduceMotion: true,
       ),
     );
@@ -50,14 +50,14 @@ void main() {
     expect(app.feedback, isNull);
     expect(find.text('Newer message'), findsNothing);
 
-    app.showAdventureReward(AdventureRewardKind.saved);
+    app.showMilestoneReward(MilestoneRewardKind.saved);
     await tester.pumpAndSettle();
-    final reward = app.adventureReward!;
-    final rewardCard = find.byKey(ValueKey('adventure-reward-${reward.id}'));
+    final reward = app.milestoneReward!;
+    final rewardCard = find.byKey(ValueKey('premium-reward-${reward.id}'));
     expect(rewardCard, findsOneWidget);
     await tester.drag(rewardCard, const Offset(-360, 0));
     await tester.pumpAndSettle();
-    expect(app.adventureReward, isNull);
+    expect(app.milestoneReward, isNull);
     expect(tester.takeException(), isNull);
   });
 }

@@ -160,7 +160,7 @@ void main() {
     );
     expect(created.icon, 'income');
     expect(created.isIncome, isTrue);
-    expect(categoryIconsFor(created), ['income']);
+    expect(categoryIconsFor(created), categoryIcons);
     expect(tester.takeException(), isNull);
   });
   test(
@@ -230,7 +230,9 @@ void main() {
       final total = tester.getRect(
         find.byKey(const ValueKey('home-total-balance')),
       );
-      final action = tester.getRect(find.text('Add an entry').first);
+      final action = tester.getRect(
+        find.byKey(const ValueKey('premium-add-entry')),
+      );
       expect(
         (tester.widget(
           find.byKey(const ValueKey('home-total-balance')),
@@ -292,7 +294,7 @@ void main() {
     },
   );
 
-  for (final style in [VisualStyle.original, VisualStyle.adventure]) {
+  for (final style in [VisualStyle.original, VisualStyle.premium]) {
     testWidgets('Today opens the chosen $style wallet with scoped comparison', (
       tester,
     ) async {
@@ -315,11 +317,7 @@ void main() {
       await tester.pumpWidget(PocketApp(controller: app));
       await tester.pumpAndSettle();
 
-      if (style == VisualStyle.adventure) {
-        await tester.tap(find.byKey(const ValueKey('adventure-wallet-action')));
-      } else {
-        await tester.tap(find.byKey(const ValueKey('home-view-wallets')));
-      }
+      await tester.tap(find.byKey(const ValueKey('home-view-wallets')));
       await tester.pumpAndSettle();
       final mariRow = find.descendant(
         of: find.byType(SheetFrame),

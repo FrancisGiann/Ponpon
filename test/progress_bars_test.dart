@@ -4,8 +4,8 @@ import 'package:pocket_entry/app_controller.dart';
 import 'package:pocket_entry/data/storage.dart';
 import 'package:pocket_entry/domain/ledger.dart';
 import 'package:pocket_entry/main.dart';
-import 'package:pocket_entry/ui/adventure.dart';
 import 'package:pocket_entry/ui/design.dart';
+import 'package:pocket_entry/ui/premium_chrome.dart';
 import 'package:pocket_entry/ui/screens.dart';
 
 import 'bills_balance_test.dart' show bill;
@@ -18,14 +18,21 @@ void main() {
     tester,
   ) async {
     configure(tester, const Size(390, 844));
-    Future<void> showBudget(int spent, int budget) => tester.pumpWidget(
+    Future<void> showBudget(
+      int spent,
+      int budget, {
+      bool reduced = false,
+    }) => tester.pumpWidget(
       CupertinoApp(
-        home: VisualStyleScope(
-          style: VisualStyle.adventure,
-          child: Center(
-            child: SizedBox(
-              width: 300,
-              child: BudgetBar(spent: spent, budget: budget),
+        home: MotionScope(
+          reduced: reduced,
+          child: VisualStyleScope(
+            style: VisualStyle.premium,
+            child: Center(
+              child: SizedBox(
+                width: 300,
+                child: BudgetBar(spent: spent, budget: budget),
+              ),
             ),
           ),
         ),
@@ -34,6 +41,7 @@ void main() {
 
     for (final (spent, expected) in [(0, 0.0), (250, .25), (1500, 1.0)]) {
       await showBudget(spent, 1000);
+      await tester.pumpAndSettle();
       final track = tester.getSize(
         find.byKey(const ValueKey('budget-progress-track')),
       );
@@ -44,6 +52,16 @@ void main() {
       expect(fill.height, 7);
       expect(fill.width, closeTo(track.width * expected, .1));
     }
+
+    // Reduced motion snaps fill immediately without requiring animation frames.
+    await showBudget(500, 1000, reduced: true);
+    final reducedTrack = tester.getSize(
+      find.byKey(const ValueKey('budget-progress-track')),
+    );
+    final reducedFill = tester.getSize(
+      find.byKey(const ValueKey('budget-progress-fill')),
+    );
+    expect(reducedFill.width, closeTo(reducedTrack.width * 0.5, .1));
 
     final plan = bill.copy(
       frequency: BillFrequency.monthly,
@@ -74,16 +92,17 @@ void main() {
       await tester.pumpWidget(
         CupertinoApp(
           home: VisualStyleScope(
-            style: VisualStyle.adventure,
+            style: VisualStyle.premium,
             child: Center(
               child: SizedBox(
                 width: 300,
-                child: AdventureBillsProgress(ledger: ledger),
+                child: PremiumBillsProgress(ledger: ledger),
               ),
             ),
           ),
         ),
       );
+      await tester.pumpAndSettle();
       final track = tester.getSize(
         find.byKey(ValueKey('bill-progress-track-${plan.id}')),
       );
@@ -115,7 +134,7 @@ void main() {
         openings: {Wallet.cash: 20000},
         loans: const [loan],
         preferences: const Preferences(
-          visualStyle: VisualStyle.adventure,
+          visualStyle: VisualStyle.premium,
           reduceMotion: true,
           haptics: false,
         ),

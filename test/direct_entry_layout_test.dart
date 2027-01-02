@@ -178,7 +178,7 @@ void main() {
         final storedOrder = ledger.wallets.map((w) => w.id).toList();
         await tester.pumpWidget(PocketApp(controller: app));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Add an entry').first);
+        await tester.tap(find.byKey(const ValueKey('premium-add-entry')));
         await tester.pumpAndSettle();
         if (count == 4) {
           await tester.tap(find.text('Income'));

@@ -171,7 +171,7 @@ void main() {
       addTearDown(app.dispose);
       await tester.pumpWidget(PocketApp(controller: app));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Add an entry').first);
+      await tester.tap(find.byKey(const ValueKey('premium-add-entry')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('save-cash')), findsOneWidget);
       expect(find.byKey(const ValueKey('save-gcash')), findsOneWidget);
@@ -206,7 +206,7 @@ void main() {
     addTearDown(app.dispose);
     await tester.pumpWidget(PocketApp(controller: app));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add an entry').first);
+    await tester.tap(find.byKey(const ValueKey('premium-add-entry')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('key-8')));
     await tester.tap(find.byKey(const ValueKey('key-5')));
@@ -296,7 +296,7 @@ void main() {
     addTearDown(app.dispose);
     await tester.pumpWidget(PocketApp(controller: app));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add an entry').first);
+    await tester.tap(find.byKey(const ValueKey('premium-add-entry')));
     await tester.pump();
     final context = tester.element(find.byType(EntryPage));
     expect(MotionScope.of(context), true);
@@ -496,7 +496,7 @@ void main() {
     app.draft!.amount = '25';
     await tester.pumpWidget(PocketApp(controller: app));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add an entry').first);
+    await tester.tap(find.byKey(const ValueKey('premium-add-entry')));
     await tester.pumpAndSettle();
     await tester.tap(
       find
@@ -526,9 +526,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), null);
     expect(find.text('Get started'), findsOneWidget);
-    await tester.tap(find.text('Get started'));
+    expect(find.byKey(const ValueKey('onboarding-skip')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('onboarding-skip')));
     await tester.pumpAndSettle();
-    expect(find.text('Add an entry').first, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('premium-add-entry')),
+      findsOneWidget,
+    );
     expect(app.ledger.active, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -555,7 +559,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.drag(find.byType(ListView).first, const Offset(0, -400));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Add an entry').first);
+      await tester.tap(find.byKey(const ValueKey('premium-add-entry')));
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
@@ -679,9 +683,14 @@ void main() {
       addTearDown(app.dispose);
       await tester.pumpWidget(PocketApp(controller: app));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Add an entry').first);
+      await tester.tap(find.byKey(const ValueKey('premium-add-entry')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Transfer'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(EntryPage),
+          matching: find.text('Transfer'),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('key-2')));
       await tester.tap(find.byKey(const ValueKey('transfer-to')));
@@ -1200,7 +1209,7 @@ void main() {
   );
 
   testWidgets(
-    'Adventure, Moss, Clay and Graphite transfer palettes stay readable',
+    'Premium, Moss, Clay and Graphite transfer palettes stay readable',
     (tester) async {
       configure(tester, const Size(390, 844));
       const mariBank = Wallet(
@@ -1210,7 +1219,7 @@ void main() {
         color: 'green',
       );
       for (final style in const [
-        VisualStyle.adventure,
+        VisualStyle.premium,
         VisualStyle.moss,
         VisualStyle.clay,
         VisualStyle.graphite,
@@ -1276,7 +1285,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(app.draft!.amount, '25');
       expect(app.ledger.active, isEmpty);
-      await tester.tap(find.text('Add an entry').first);
+      await tester.tap(find.byKey(const ValueKey('premium-add-entry')));
       await tester.pumpAndSettle();
       expect(app.draft!.categoryId, 'travel');
       expect(app.draft!.amount, '25');
@@ -1657,7 +1666,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add an entry').first);
+    await tester.tap(find.byKey(const ValueKey('premium-add-entry')));
     await tester.pump();
     for (var i = 0; i < 36; i++) {
       await tester.pump(const Duration(microseconds: 16667));

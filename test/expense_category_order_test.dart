@@ -83,18 +83,18 @@ void main() {
     },
   );
 
-  test('Category icon choices cannot change income or expense type', () {
-    expect(categoryIconsFor(defaultIncomeCategories.first), ['income']);
-    expect(
-      categoryIconsFor(defaultCategories.first),
-      isNot(contains('income')),
-    );
+  test('Category icon choices are decoupled from income or expense kind', () {
+    expect(categoryIconsFor(defaultIncomeCategories.first), categoryIcons);
+    expect(categoryIconsFor(defaultCategories.first), categoryIcons);
     const userIncome = Category(
       id: 'salary_custom',
       name: 'Salary',
-      icon: 'income',
+      kind: EntryKind.income,
+      icon: 'work',
+      color: 'green',
     );
-    expect(categoryIconsFor(userIncome), ['income']);
+    expect(userIncome.isIncome, isTrue);
+    expect(categoryIconsFor(userIncome), categoryIcons);
   });
 
   test(

@@ -159,7 +159,7 @@ void main() {
 
   for (final bills in [true, false]) {
     testWidgets(
-      'Adventure history action fits enlarged narrow layout for ${bills ? 'Bills' : 'Loans'}',
+      'Premium history action fits enlarged narrow layout for ${bills ? 'Bills' : 'Loans'}',
       (tester) async {
         configure(tester, const Size(320, 640), scale: 1.5);
         final ledger = Ledger.empty().copy(
@@ -167,7 +167,7 @@ void main() {
             welcomed: true,
             haptics: false,
             reduceMotion: true,
-          ).copy(visualStyle: VisualStyle.adventure),
+          ).copy(visualStyle: VisualStyle.premium),
         );
         final app = AppController(store: MemoryLedgerStore(ledger))
           ..ledger = ledger;
@@ -227,7 +227,7 @@ void main() {
     );
   }
 
-  for (final style in [VisualStyle.original, VisualStyle.adventure]) {
+  for (final style in [VisualStyle.original, VisualStyle.premium]) {
     testWidgets('Loans separate Active and History in $style', (tester) async {
       configure(tester, const Size(390, 844));
       final active = Loan(

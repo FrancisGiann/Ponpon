@@ -39,9 +39,12 @@ Future<void> verifyEmptyUpcomingBillsAddAction(
   await tester.tap(find.text('Open feature'));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('upcoming-bills-details')), findsNothing);
-  expect(find.byKey(const ValueKey('upcoming-bills-card')), findsNothing);
-  expect(find.text('Upcoming bills'), findsNothing);
-  expect(find.textContaining('No bill payments due'), findsNothing);
+  expect(find.byKey(const ValueKey('upcoming-bills-card')), findsOneWidget);
+  expect(find.text('Upcoming bills'), findsOneWidget);
+  expect(
+    find.text('Track recurring bills & due dates'),
+    findsOneWidget,
+  );
   expect(find.byKey(const ValueKey('upcoming-bills-add')), findsOneWidget);
   expect(tester.takeException(), isNull);
 
@@ -126,7 +129,7 @@ void main() {
         .copy(
           bills: [overdue, recurring, future, paused, deleted, completed],
           preferences: data.fixture().preferences.copy(
-            visualStyle: VisualStyle.adventure,
+            visualStyle: VisualStyle.premium,
           ),
         )
         .put(data.billPayment(historicalRecurring, '2026-10-05', Wallet.cash))
@@ -463,9 +466,9 @@ void main() {
   );
 
   testWidgets(
-    'No-due Adventure state keeps only compact Add bill',
+    'No-due Premium state keeps only compact Add bill',
     (tester) =>
-        verifyEmptyUpcomingBillsAddAction(tester, VisualStyle.adventure),
+        verifyEmptyUpcomingBillsAddAction(tester, VisualStyle.premium),
   );
 
   testWidgets(
