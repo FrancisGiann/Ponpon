@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
@@ -5,10 +6,11 @@ import 'package:flutter/cupertino.dart';
 import '../app_controller.dart';
 import '../data/native_bridge.dart';
 import '../domain/ledger.dart';
-import 'adventure.dart';
+import '../domain/milestones.dart';
 import 'design.dart';
 import 'entry_page.dart';
-import 'pixel_adventure.dart';
+import 'premium_chrome.dart';
+import 'wallet_card.dart';
 
 part 'wallet_screens.dart';
 part 'allowance_page.dart';
@@ -16,6 +18,8 @@ part 'bills_balance.dart';
 part 'style_page.dart';
 part 'widget_settings.dart';
 part 'loan_pages.dart';
+part 'goals_page.dart';
+part 'onboarding_page.dart';
 
 Future<void> openEntry(
   BuildContext context,
@@ -80,116 +84,42 @@ Future<void> openRepeatEntry(
   }
 }
 
-class WelcomePage extends StatelessWidget {
-  const WelcomePage({super.key, required this.app});
-  final AppController app;
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: app,
-    builder: (context, _) {
-      final p = Palette.of(context);
-      final largeType = MediaQuery.textScalerOf(context).scale(1) > 1.25;
-      return CupertinoPageScaffold(
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 500),
-              child: Padding(
-                padding: const EdgeInsets.all(28),
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: Center(
-                        child: SingleChildScrollView(
-                          child: Column(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(20),
-                                child: Image.asset(
-                                  'assets/branding/ponpon-icon.png',
-                                  width: largeType ? 56 : 80,
-                                  height: largeType ? 56 : 80,
-                                  cacheWidth: 160,
-                                  semanticLabel: 'Ponpon wallet app icon',
-                                ),
-                              ),
-                              SizedBox(height: largeType ? 14 : 28),
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  'Ponpon',
-                                  textAlign: TextAlign.center,
-                                  style: textStyle(
-                                    context,
-                                    size: 35,
-                                    weight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                'Budget & Expenses',
-                                textAlign: TextAlign.center,
-                                style: textStyle(
-                                  context,
-                                  size: largeType ? 17 : 21,
-                                  color: p.secondary,
-                                ),
-                              ),
-                              SizedBox(height: largeType ? 20 : 34),
-                              Surface(
-                                padding: EdgeInsets.zero,
-                                child: Column(
-                                  children: [
-                                    GroupRow(
-                                      'Record it in a moment',
-                                      subtitle: 'Enter an amount. Tap Paid with Cash or Paid with GCash to finish.',
-                                      icon: CupertinoIcons.hand_draw,
-                                    ),
-                                    GroupRow(
-                                      'Start from your home screen',
-                                      subtitle: 'A category widget takes you straight to the keypad.',
-                                      icon: CupertinoIcons.square_grid_2x2,
-                                    ),
-                                    GroupRow(
-                                      'Private by design',
-                                      subtitle: 'Offline records. No account or wallet login.',
-                                      icon: CupertinoIcons.lock,
-                                      last: true,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    ErrorLine(app.storageError),
-                    PrimaryButton(
-                      'Get started',
-                      onPressed: app.busy
-                          ? null
-                          : () => app.preferences(
-                              app.ledger.preferences.copy(welcomed: true),
-                            ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      'Philippine pesos · Manual wallet tracking',
-                      textAlign: TextAlign.center,
-                      style: textStyle(context, size: 12, color: p.secondary),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+Future<String?> runBackupRestore(
+  BuildContext context,
+  AppController app, {
+  bool markWelcomed = false,
+}) async {
+  try {
+    final bridge = app.bridge;
+    if (bridge == null) {
+      throw const LedgerException(
+        'Backup restore is available in the Android app.',
       );
-    },
-  );
+    }
+    final text = await bridge.pickBackup();
+    if (text == null || !context.mounted) return null;
+    final imported = Ledger.decode(text);
+    final preview = previewRestore(app.ledger, imported);
+    final approved = await confirm(
+      context,
+      title: 'Restore this backup?',
+      message:
+          '${preview.added} entries to add. ${preview.skipped} already present.\n${preview.ledger.wallets.map((w) => '${w.label}: ${money(preview.ledger.calculate(w).balance)}').join(' · ')}\nImported allowance schedules are paused for review.\nChanged entries are never overwritten. A local recovery copy will be kept.',
+      action: 'Restore backup',
+    );
+    if (approved) {
+      final ok = await app.restore(preview);
+      if (ok && markWelcomed && !app.ledger.preferences.welcomed) {
+        await app.preferences(app.ledger.preferences.copy(welcomed: true));
+      }
+      return app.storageError;
+    }
+    return null;
+  } on LedgerException catch (e) {
+    return e.message;
+  } catch (_) {
+    return 'Could not read that file. Choose a valid Ponpon JSON backup.';
+  }
 }
 
 class HomeShell extends StatefulWidget {
@@ -207,7 +137,7 @@ class _HomeShellState extends State<HomeShell>
   late final AnimationController tabMotion =
       AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 220),
+        duration: const Duration(milliseconds: 170),
         value: 1,
       )..addStatusListener((status) {
         if (status == AnimationStatus.completed &&
@@ -220,6 +150,7 @@ class _HomeShellState extends State<HomeShell>
 
   void selectTab(int next) {
     if (next == tab) return;
+    unawaited(widget.app.selectionHapticIfEnabled());
     if (MotionScope.of(context)) {
       setState(() {
         tab = next;
@@ -246,7 +177,6 @@ class _HomeShellState extends State<HomeShell>
       PlanPage(app: widget.app),
       LoansPage(app: widget.app),
     ];
-    if (!p.adventure) return IndexedStack(index: tab, children: pages);
     return AnimatedBuilder(
       animation: tabMotion,
       builder: (context, _) {
@@ -257,7 +187,7 @@ class _HomeShellState extends State<HomeShell>
           children: [
             for (var index = 0; index < pages.length; index++)
               Positioned.fill(
-                key: ValueKey('adventure-page-$index'),
+                key: ValueKey('tab-page-$index'),
                 child: Builder(
                   builder: (context) {
                     final isCurrent = index == tab;
@@ -269,9 +199,9 @@ class _HomeShellState extends State<HomeShell>
                         ? 1 - progress
                         : 0.0;
                     final dx = isCurrent
-                        ? direction * (1 - progress) * 18
+                        ? direction * (1 - progress) * 14
                         : isLeaving
-                        ? -direction * progress * 12
+                        ? -direction * progress * 10
                         : 0.0;
                     return Offstage(
                       offstage: !isVisible,
@@ -314,131 +244,170 @@ class _HomeShellState extends State<HomeShell>
       final p = Palette.of(context);
       return CupertinoPageScaffold(
         backgroundColor: p.canvas,
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: Column(
-                children: [
-                  Expanded(child: _tabPages(context, p)),
-                  Builder(
-                    builder: (context) {
-                      final navigation = Row(
-                        children: [
-                          for (var i = 0; i < 4; i++)
-                            Expanded(
-                              child: Press(
-                                onPressed: () => selectTab(i),
-                                color: tab == i
-                                    ? p.adventure
-                                          ? p.accent
-                                          : p.tint
-                                    : p.adventure
-                                    ? p.ink
-                                    : null,
-                                raised: p.adventure && tab == i,
-                                label:
-                                    '${['Today', 'History', 'Plan', 'Loans'][i]} tab${tab == i ? ', selected' : ''}',
-                                padding: EdgeInsets.symmetric(
-                                  vertical: p.adventure ? 4 : 8,
-                                  horizontal: 4,
-                                ),
-                                radius: p.adventure ? 0 : p.controlCorner(20),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      [
-                                        CupertinoIcons.house,
-                                        CupertinoIcons.list_bullet,
-                                        CupertinoIcons.chart_bar,
-                                        CupertinoIcons.person_2,
-                                      ][i],
-                                      color: p.adventure
-                                          ? tab == i
-                                                ? p.onAccent
-                                                : p.surface
-                                          : tab == i
-                                          ? p.accent
-                                          : p.secondary,
-                                      size: p.adventure ? 20 : 23,
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      ['Today', 'History', 'Plan', 'Loans'][i],
-                                      style: textStyle(
-                                        context,
-                                        size: p.adventure ? 10 : 11,
-                                        weight: tab == i
-                                            ? FontWeight.w600
-                                            : FontWeight.w400,
-                                        color: p.adventure
-                                            ? tab == i
-                                                  ? p.onAccent
-                                                  : p.surface
-                                            : tab == i
-                                            ? p.accent
-                                            : p.secondary,
-                                      ),
-                                    ),
-                                    if (p.adventure)
-                                      AnimatedContainer(
-                                        duration: Duration(
-                                          milliseconds: MotionScope.of(context)
-                                              ? 0
-                                              : 180,
-                                        ),
-                                        width: tab == i ? 18 : 4,
-                                        height: 3,
-                                        margin: const EdgeInsets.only(top: 2),
-                                        color: tab == i
-                                            ? p.pixelGold
-                                            : p.line.withValues(alpha: .5),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ],
-                      );
-                      if (p.adventure) {
-                        return Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-                          child: PixelFrame(
-                            key: const ValueKey('home-tab-bar'),
-                            fillColor: p.ink,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 4,
-                            ),
-                            child: navigation,
-                          ),
-                        );
-                      }
-                      return Container(
-                        key: const ValueKey('home-tab-bar'),
-                        margin: const EdgeInsets.fromLTRB(20, 6, 20, 8),
-                        decoration: BoxDecoration(
-                          color: p.surface,
-                          borderRadius: BorderRadius.circular(p.navRadius),
-                          border: p.border,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 6,
-                        ),
-                        child: navigation,
-                      );
-                    },
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: SafeArea(
+                    bottom: false,
+                    child: _tabPages(context, p),
                   ),
-                ],
-              ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: MediaQuery.paddingOf(context).bottom + 10,
+                  child: PremiumFloatingNavBar(
+                    key: const ValueKey('home-tab-bar'),
+                    currentTab: tab,
+                    onSelectTab: selectTab,
+                    onAddEntry: () => openEntry(context, widget.app),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
       );
     },
   );
+}
+
+class _HomeQuickActionPill extends StatelessWidget {
+  const _HomeQuickActionPill({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.semanticsLabel,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Press(
+      label: semanticsLabel ?? label,
+      color: p.tint,
+      radius: p.premium ? 20 : p.controlCorner(18),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      onPressed: onPressed,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: p.accent),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: textStyle(
+              context,
+              size: 13,
+              weight: FontWeight.w600,
+              color: p.accent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EditorialTodayHeader extends StatelessWidget {
+  const _EditorialTodayHeader({required this.app, required this.now});
+
+  final AppController app;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final greeting = now.hour < 12
+        ? 'Good morning'
+        : now.hour < 17
+        ? 'Good afternoon'
+        : 'Good evening';
+    final earnedMilestones = PonPonMilestones.earned(app.ledger).length;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                shortDate(dayKey(now)).toUpperCase(),
+                style: textStyle(
+                  context,
+                  size: 11,
+                  weight: FontWeight.w600,
+                  color: p.secondary,
+                ).copyWith(letterSpacing: 1.0),
+              ),
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  greeting,
+                  maxLines: 1,
+                  style: textStyle(
+                    context,
+                    size: 27,
+                    weight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Press(
+          key: const ValueKey('premium-milestones-button'),
+          label:
+              'Milestones, $earnedMilestones of ${PonPonMilestone.values.length} unlocked',
+          color: p.surface,
+          radius: p.controlCorner(24),
+          padding: const EdgeInsets.all(11),
+          onPressed: () => showMilestonesSheet(context, app),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Icon(CupertinoIcons.rosette, color: p.ink, size: 21),
+              if (earnedMilestones > 0)
+                Positioned(
+                  right: -2,
+                  top: -2,
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: p.accent,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 6),
+        Press(
+          key: const ValueKey('premium-settings-button'),
+          label: 'Settings',
+          color: p.surface,
+          radius: p.controlCorner(24),
+          padding: const EdgeInsets.all(11),
+          onPressed: () => pushPocket<void>(context, SettingsPage(app: app)),
+          child: Icon(CupertinoIcons.gear_alt, color: p.ink, size: 21),
+        ),
+      ],
+    );
+  }
 }
 
 class TodayPage extends StatelessWidget {
@@ -459,8 +428,8 @@ class TodayPage extends StatelessWidget {
     final budget = l.budgets[month] ?? 0;
     final recent = l.active.take(4).toList();
     final shortcuts = l.quickCategories;
-    if (p.adventure) {
-      return _adventureToday(
+    if (p.premium) {
+      return _premiumToday(
         context,
         p: p,
         ledger: l,
@@ -473,19 +442,11 @@ class TodayPage extends StatelessWidget {
     }
     return ListView(
       key: const ValueKey('today-scroll'),
-      padding: EdgeInsets.zero,
+      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 110),
       children: [
-        PageHeading(
-          'Today',
-          subtitle: shortDate(dayKey(now)),
-          trailing: Press(
-            label: 'Settings',
-            color: p.surface,
-            padding: const EdgeInsets.all(12),
-            radius: p.controlCorner(24),
-            onPressed: () => pushPocket<void>(context, SettingsPage(app: app)),
-            child: Icon(CupertinoIcons.gear_alt, color: p.ink, size: 22),
-          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 14, 24, 14),
+          child: _EditorialTodayHeader(app: app, now: now),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -516,13 +477,42 @@ class TodayPage extends StatelessWidget {
               HomeBalances(app: app),
               const SizedBox(height: 10),
               UpcomingBillsCard(app: app),
-              const SizedBox(height: 20),
-              PrimaryButton(
-                'Add an entry',
-                icon: CupertinoIcons.plus,
-                onPressed: () => openEntry(context, app),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _HomeQuickActionPill(
+                    icon: CupertinoIcons.arrow_right_arrow_left,
+                    label: 'Transfer',
+                    onPressed: () {
+                      if (app.draft?.dirty != true) {
+                        app.startDraft();
+                        app.draft!.kind = EntryKind.transfer;
+                        app.updateDraft();
+                      }
+                      openEntry(context, app);
+                    },
+                  ),
+                  _HomeQuickActionPill(
+                    icon: CupertinoIcons.calendar_today,
+                    label: app.ledger.upcomingBills(now).duePaymentCount > 0
+                        ? 'Bills (${app.ledger.upcomingBills(now).duePaymentCount})'
+                        : 'Bills',
+                    onPressed: () =>
+                        pushPocket<void>(context, BillsPage(app: app)),
+                  ),
+                  _HomeQuickActionPill(
+                    key: const ValueKey('home-quick-wallets'),
+                    icon: CupertinoIcons.creditcard,
+                    label: 'Wallets',
+                    onPressed: () =>
+                        pushPocket<void>(context, WalletsPage(app: app)),
+                  ),
+                ],
               ),
-              if (app.draft?.dirty == true)
+              if (app.draft?.dirty == true) ...[
+                const SizedBox(height: 8),
                 Press(
                   onPressed: () => openEntry(context, app),
                   child: Text(
@@ -530,6 +520,7 @@ class TodayPage extends StatelessWidget {
                     style: textStyle(context, size: 13, color: p.accent),
                   ),
                 ),
+              ],
               const SizedBox(height: 20),
               Row(
                 children: [
@@ -586,7 +577,7 @@ class TodayPage extends StatelessWidget {
                                 children: [
                                   IconTile(
                                     categoryIcon(c.icon),
-                                    color: categoryColor(context, c.icon),
+                                    color: categoryDisplayColor(context, c),
                                     size: 44,
                                   ),
                                   const SizedBox(height: 7),
@@ -683,9 +674,19 @@ class TodayPage extends StatelessWidget {
                       ),
                       const Rule(),
                       for (var i = 0; i < recent.length; i++) ...[
-                        EntryRow(
+                        SwipeableEntryRow(
                           entry: recent[i],
                           ledger: l,
+                          onDelete: app.busy
+                              ? null
+                              : () => app.delete(recent[i]),
+                          onRepeat: app.repeatableEntry(recent[i].id) == null
+                              ? null
+                              : () => openRepeatEntry(
+                                  context,
+                                  app,
+                                  sourceId: recent[i].id,
+                                ),
                           onTap: () => pushPocket<void>(
                             context,
                             recent[i].loanId == null
@@ -748,7 +749,6 @@ class TodayPage extends StatelessWidget {
                   'Set a monthly budget in Plan whenever you’re ready.',
                   style: textStyle(context, size: 13, color: p.secondary),
                 ),
-              const SizedBox(height: 28),
             ],
           ),
         ),
@@ -756,7 +756,7 @@ class TodayPage extends StatelessWidget {
     );
   }
 
-  Widget _adventureToday(
+  Widget _premiumToday(
     BuildContext context, {
     required Palette p,
     required Ledger ledger,
@@ -768,288 +768,520 @@ class TodayPage extends StatelessWidget {
   }) {
     final today = dayKey(now);
     final balances = HomeBalances(app: app);
+    final wallets = balances.displayWallets;
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.25;
+    final upcomingCount = ledger.upcomingBills(now).duePaymentCount;
+
     return ListView(
-      key: const ValueKey('adventure-today-scroll'),
-      padding: EdgeInsets.zero,
+      key: const ValueKey('premium-today-scroll'),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        10,
+        20,
+        MediaQuery.paddingOf(context).bottom + 110,
+      ),
       children: [
-        PixelAdventureHero(
-          app: app,
-          ledger: ledger,
-          onSettings: () => pushPocket<void>(context, SettingsPage(app: app)),
-          onWallets: () => balances.showWallets(context),
-          onAdd: () => openEntry(context, app),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: UpcomingBillsCard(app: app),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 9, 12, 0),
-          child: Column(
-            children: [
-              _AdventureDestinationRow(
-                key: const ValueKey('adventure-destination-plan'),
-                title: 'Plan',
-                subtitle: 'Budgets, spending and bill progress',
-                asset: 'assets/adventure/pixel_bills.png',
-                semanticsLabel: 'Open monthly plan and bill progress',
-                onPressed: () => onNavigate(2),
-              ),
-              const SizedBox(height: 8),
-              _AdventureDestinationRow(
-                key: const ValueKey('adventure-destination-loans'),
-                title: 'Loans',
-                subtitle: 'Borrower balances and repayments',
-                asset: 'assets/adventure/pixel_loans.png',
-                semanticsLabel: 'Open loan repayment tracker',
-                onPressed: () => onNavigate(3),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: _AdventureFinanceDetails(
-            initiallyExpanded: app.notice != null,
-            summary: 'Quick categories · recent activity · monthly budget',
+        _EditorialTodayHeader(app: app, now: now),
+        const SizedBox(height: 16),
+        if (app.notice != null) ...[
+          Surface(
+            elevated: true,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (app.notice != null) ...[
-                  Surface(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(app.notice!, style: textStyle(context, size: 14)),
-                        SecondaryButton(
-                          'Got it',
-                          onPressed: () {
-                            app.notice = null;
-                            app.publish();
-                          },
-                        ),
-                      ],
+                Text(
+                  app.notice!,
+                  style: textStyle(context, size: 14, color: p.secondary),
+                ),
+                Press(
+                  onPressed: () {
+                    app.notice = null;
+                    app.publish();
+                  },
+                  child: Text(
+                    'Got it',
+                    style: textStyle(
+                      context,
+                      size: 14,
+                      weight: FontWeight.w600,
+                      color: p.accent,
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                _AdventureQuickCategories(
-                  shortcuts: shortcuts,
-                  onManage: () =>
-                      pushPocket<void>(context, CategoriesPage(app: app)),
-                  onAdd: (id) => openEntry(context, app, categoryId: id),
-                ),
-                const SizedBox(height: 10),
-                _AdventureRecentEntries(
-                  app: app,
-                  recent: recent,
-                  spentToday: ledger.total(EntryKind.expense, date: today),
-                  onHistory: onHistory,
-                ),
-                const SizedBox(height: 10),
-                Surface(
-                  key: const ValueKey('adventure-monthly-budget'),
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Image.asset(
-                            'assets/adventure/pixel_bills.png',
-                            width: 30,
-                            height: 30,
-                            fit: BoxFit.contain,
-                            filterQuality: FilterQuality.none,
-                            excludeFromSemantics: true,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '${monthNames[now.month - 1]} spending',
-                              style: textStyle(
-                                context,
-                                size: 16,
-                                weight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            money(spent),
-                            style: textStyle(
-                              context,
-                              size: 15,
-                              weight: FontWeight.w700,
-                              tabular: true,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      if (budget > 0) ...[
-                        BudgetBar(spent: spent, budget: budget),
-                        const SizedBox(height: 6),
-                        Text(
-                          spent <= budget
-                              ? '${money(budget - spent)} left of ${money(budget)}'
-                              : '${money(spent - budget)} over your budget',
-                          style: textStyle(
-                            context,
-                            size: 12,
-                            color: spent <= budget ? p.secondary : p.danger,
-                          ),
-                        ),
-                      ] else
-                        Text(
-                          'Set a monthly budget in Plan whenever you’re ready.',
-                          style: textStyle(
-                            context,
-                            size: 12,
-                            color: p.secondary,
-                          ),
-                        ),
-                      const SizedBox(height: 8),
-                      SecondaryButton(
-                        'Open monthly plan',
-                        icon: CupertinoIcons.chart_bar,
-                        onPressed: () => onNavigate(2),
-                      ),
-                    ],
                   ),
                 ),
               ],
             ),
           ),
+          const SizedBox(height: 14),
+        ],
+        // Hero Current Balance Card
+        Surface(
+          key: const ValueKey('premium-balance-card'),
+          elevated: true,
+          backgroundDetail: true,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'CURRENT BALANCE',
+                      style: textStyle(
+                        context,
+                        size: 11,
+                        weight: FontWeight.w600,
+                        color: p.secondary,
+                      ).copyWith(letterSpacing: 1.0),
+                    ),
+                  ),
+                  Press(
+                    key: const ValueKey('home-balance-privacy-toggle'),
+                    label: app.hideBalances ? 'Show balances' : 'Hide balances',
+                    padding: const EdgeInsets.all(8),
+                    radius: 16,
+                    onPressed: () {
+                      unawaited(app.selectionHapticIfEnabled());
+                      app.toggleHideBalances();
+                    },
+                    child: Icon(
+                      app.hideBalances
+                          ? CupertinoIcons.eye_slash
+                          : CupertinoIcons.eye,
+                      size: 18,
+                      color: p.secondary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Semantics(
+                label: wallets.isEmpty
+                    ? 'No active wallets.'
+                    : app.hideBalances
+                    ? 'Current balance hidden across ${wallets.length} active wallets.'
+                    : 'Current balance ${money(ledger.activeWalletBalance)} across ${wallets.length} active wallets.',
+                child: ExcludeSemantics(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: AnimatedMoneyText(
+                        ledger.activeWalletBalance,
+                        textKey: const ValueKey('home-total-balance'),
+                        empty: wallets.isEmpty,
+                        masked: app.hideBalances,
+                        style: textStyle(
+                          context,
+                          size: large ? 34 : 40,
+                          weight: FontWeight.w700,
+                          tabular: true,
+                          color:
+                              !app.hideBalances && ledger.activeWalletBalance < 0
+                              ? p.danger
+                              : p.ink,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _HomeQuickActionPill(
+                    icon: CupertinoIcons.plus,
+                    label: 'Add an entry',
+                    onPressed: () => openEntry(context, app),
+                  ),
+                  _HomeQuickActionPill(
+                    icon: CupertinoIcons.arrow_right_arrow_left,
+                    label: 'Transfer',
+                    onPressed: () {
+                      if (app.draft?.dirty != true) {
+                        app.startDraft();
+                        app.draft!.kind = EntryKind.transfer;
+                        app.updateDraft();
+                      }
+                      openEntry(context, app);
+                    },
+                  ),
+                  _HomeQuickActionPill(
+                    icon: CupertinoIcons.calendar_today,
+                    label: upcomingCount > 0 ? 'Bills ($upcomingCount)' : 'Bills',
+                    onPressed: () =>
+                        pushPocket<void>(context, BillsPage(app: app)),
+                  ),
+                  _HomeQuickActionPill(
+                    key: const ValueKey('home-view-wallets'),
+                    icon: CupertinoIcons.creditcard,
+                    label: 'Wallets',
+                    semanticsLabel: wallets.isEmpty
+                        ? 'Add or restore wallets'
+                        : 'View all ${wallets.length} active wallet balances',
+                    onPressed: wallets.isEmpty
+                        ? () => pushPocket<void>(context, WalletsPage(app: app))
+                        : () => balances.showWallets(context),
+                  ),
+                ],
+              ),
+              if (!app.hideBalances) ...[
+                const SizedBox(height: 14),
+                WalletShareBar(ledger: ledger),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 22),
+        // Interactive Stacked Physical Wallet Deck
+        WalletCardDeck(
+          app: app,
+          wallets: wallets,
+          onAddWallet: () =>
+              pushPocket<void>(context, WalletEditorPage(app: app)),
+          onManageWallets: () =>
+              pushPocket<void>(context, WalletsPage(app: app)),
+          onEditWallet: (w) =>
+              pushPocket<void>(context, WalletEditorPage(app: app, wallet: w)),
+          onOpenQuickActions: (w) => showWalletQuickActionsSheet(
+            context,
+            app: app,
+            wallet: w,
+            onLogWithWallet: () {
+              if (app.draft?.dirty != true) {
+                app.startDraft();
+                app.draft!.from = w;
+                app.updateDraft();
+              }
+              openEntry(context, app);
+            },
+            onTransferFromWallet: () {
+              if (app.draft?.dirty != true) {
+                app.startDraft();
+                app.draft!.kind = EntryKind.transfer;
+                app.draft!.from = w;
+                app.updateDraft();
+              }
+              openEntry(context, app);
+            },
+            onViewTransactions: () => pushPocket<void>(
+              context,
+              PocketPage(
+                '${w.label} transactions',
+                child: HistoryPage(app: app, initialWallet: w),
+              ),
+            ),
+            onCheckBalance: () => pushPocket<void>(
+              context,
+              BalanceCheckPage(app: app, wallet: w),
+            ),
+            onCustomizeCard: () =>
+                pushPocket<void>(context, WalletEditorPage(app: app, wallet: w)),
+            onManageWallet: () =>
+                pushPocket<void>(context, WalletsPage(app: app, wallet: w)),
+          ),
         ),
         const SizedBox(height: 18),
+        UpcomingBillsCard(app: app),
+        const SizedBox(height: 14),
+        // Smart Pulse Pill
+        _PremiumSmartPulse(
+          spent: spent,
+          budget: budget,
+          monthName: monthNames[now.month - 1],
+          spentToday: ledger.total(EntryKind.expense, date: today),
+          onOpenPlan: () => onNavigate(2),
+        ),
+        if (app.draft?.dirty == true) ...[
+          const SizedBox(height: 12),
+          Press(
+            color: p.tint,
+            radius: 18,
+            onPressed: () => openEntry(context, app),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(CupertinoIcons.pencil, size: 16, color: p.accent),
+                const SizedBox(width: 8),
+                Text(
+                  'Resume unfinished entry',
+                  style: textStyle(
+                    context,
+                    size: 14,
+                    weight: FontWeight.w600,
+                    color: p.accent,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 22),
+        // Quick Categories
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Quick categories',
+                style: textStyle(context, size: 18, weight: FontWeight.w700),
+              ),
+            ),
+            Press(
+              label: 'Manage quick categories',
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+              onPressed: () =>
+                  pushPocket<void>(context, CategoriesPage(app: app)),
+              child: Text(
+                'Manage',
+                style: textStyle(
+                  context,
+                  size: 14,
+                  weight: FontWeight.w600,
+                  color: p.accent,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (shortcuts.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final c in shortcuts)
+                    SizedBox(
+                      width:
+                          (constraints.maxWidth - (large ? 8 : 24)) /
+                          (large ? 2 : 4),
+                      child: Press(
+                        key: ValueKey('quick-category-${c.id}'),
+                        label: 'Add ${c.name} entry',
+                        color: p.surface,
+                        radius: 18,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                          horizontal: 4,
+                        ),
+                        onPressed: () =>
+                            openEntry(context, app, categoryId: c.id),
+                        child: Column(
+                          children: [
+                            IconTile(
+                              categoryIcon(c.icon),
+                              color: categoryDisplayColor(context, c),
+                              size: 40,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              c.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textStyle(
+                                context,
+                                size: 12,
+                                weight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+        const SizedBox(height: 22),
+        // Recent Activity Card
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Recent activity',
+                style: textStyle(context, size: 19, weight: FontWeight.w700),
+              ),
+            ),
+            Press(
+              onPressed: onHistory,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              child: Text(
+                'See all',
+                style: textStyle(
+                  context,
+                  size: 14,
+                  weight: FontWeight.w600,
+                  color: p.accent,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        if (recent.isEmpty)
+          Surface(
+            key: const ValueKey('premium-recent-entries'),
+            elevated: true,
+            child: QuietMessage(
+              'A fresh start',
+              'Tap + below or add your first entry.',
+              icon: CupertinoIcons.square_pencil,
+              action: PrimaryButton(
+                'Add an entry',
+                icon: CupertinoIcons.plus,
+                onPressed: () => openEntry(context, app),
+              ),
+            ),
+          )
+        else
+          Surface(
+            key: const ValueKey('premium-recent-entries'),
+            elevated: true,
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Spent today',
+                          style: textStyle(
+                            context,
+                            size: 13,
+                            color: p.secondary,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        money(ledger.total(EntryKind.expense, date: today)),
+                        style: textStyle(
+                          context,
+                          size: 15,
+                          weight: FontWeight.w700,
+                          tabular: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Rule(),
+                for (var i = 0; i < recent.length; i++) ...[
+                  SwipeableEntryRow(
+                    entry: recent[i],
+                    ledger: ledger,
+                    onDelete: app.busy ? null : () => app.delete(recent[i]),
+                    onRepeat: app.repeatableEntry(recent[i].id) == null
+                        ? null
+                        : () => openRepeatEntry(
+                            context,
+                            app,
+                            sourceId: recent[i].id,
+                          ),
+                    onTap: () => pushPocket<void>(
+                      context,
+                      recent[i].loanId == null
+                          ? EntryDetailPage(app: app, id: recent[i].id)
+                          : LoanDetailPage(app: app, id: recent[i].loanId!),
+                    ),
+                  ),
+                  if (i < recent.length - 1)
+                    const Padding(
+                      padding: EdgeInsets.only(left: 70),
+                      child: Rule(),
+                    ),
+                ],
+              ],
+            ),
+          ),
       ],
     );
   }
 }
 
-class _AdventureDestinationRow extends StatelessWidget {
-  const _AdventureDestinationRow({
-    super.key,
-    required this.title,
-    required this.subtitle,
-    required this.asset,
-    required this.semanticsLabel,
-    required this.onPressed,
+class _PremiumSmartPulse extends StatefulWidget {
+  const _PremiumSmartPulse({
+    required this.spent,
+    required this.budget,
+    required this.monthName,
+    required this.spentToday,
+    required this.onOpenPlan,
   });
+  final int spent;
+  final int budget;
+  final String monthName;
+  final int spentToday;
+  final VoidCallback onOpenPlan;
 
-  final String title, subtitle, asset, semanticsLabel;
-  final VoidCallback onPressed;
+  @override
+  State<_PremiumSmartPulse> createState() => _PremiumSmartPulseState();
+}
+
+class _PremiumSmartPulseState extends State<_PremiumSmartPulse> {
+  bool expanded = false;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    return PixelFrame(
-      fillColor: p.surface,
-      child: Press(
-        label: semanticsLabel,
-        onPressed: onPressed,
-        color: p.surface,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-        child: Row(
-          children: [
-            Image.asset(
-              asset,
-              width: 42,
-              height: 42,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.none,
-              excludeFromSemantics: true,
-            ),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    style: textStyle(
-                      context,
-                      size: 17,
-                      weight: FontWeight.w800,
-                      color: p.ink,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textStyle(context, size: 11, color: p.secondary),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 4),
-            Icon(CupertinoIcons.chevron_right, color: p.ink, size: 20),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AdventureFinanceDetails extends StatefulWidget {
-  const _AdventureFinanceDetails({
-    required this.child,
-    required this.summary,
-    this.initiallyExpanded = false,
-  });
-
-  final Widget child;
-  final String summary;
-  final bool initiallyExpanded;
-
-  @override
-  State<_AdventureFinanceDetails> createState() =>
-      _AdventureFinanceDetailsState();
-}
-
-class _AdventureFinanceDetailsState extends State<_AdventureFinanceDetails> {
-  late bool expanded = widget.initiallyExpanded;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    return PixelFrame(
-      fillColor: p.surface,
-      padding: const EdgeInsets.all(3),
+    final reduced = MotionScope.of(context);
+    final hasBudget = widget.budget > 0;
+    final over = hasBudget && widget.spent > widget.budget;
+    final headline = hasBudget
+        ? over
+              ? '${money(widget.spent - widget.budget)} over ${widget.monthName} budget'
+              : '${money(widget.budget - widget.spent)} left in ${widget.monthName}'
+        : '${widget.monthName} spending · ${money(widget.spent)}';
+    return Surface(
+      key: const ValueKey('premium-smart-pulse'),
+      elevated: true,
+      padding: EdgeInsets.zero,
       child: Column(
         children: [
           Press(
-            key: const ValueKey('adventure-finance-details-toggle'),
-            label: expanded
-                ? 'Hide finance details'
-                : 'Show finance details. ${widget.summary}',
+            label: '$headline. ${expanded ? 'Collapse' : 'Expand'} pulse',
+            padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
             onPressed: () => setState(() => expanded = !expanded),
-            color: p.surface,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             child: Row(
               children: [
-                Icon(CupertinoIcons.square_grid_2x2, color: p.accent, size: 23),
-                const SizedBox(width: 9),
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: over ? p.danger.withValues(alpha: .12) : p.tint,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    hasBudget
+                        ? CupertinoIcons.chart_pie_fill
+                        : CupertinoIcons.sparkles,
+                    size: 16,
+                    color: over ? p.danger : p.accent,
+                  ),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'FINANCE DETAILS',
+                        headline,
                         style: textStyle(
                           context,
-                          size: 12,
-                          weight: FontWeight.w800,
-                          color: p.ink,
+                          size: 14,
+                          weight: FontWeight.w600,
+                          color: over ? p.danger : p.ink,
                         ),
                       ),
                       Text(
-                        widget.summary,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textStyle(context, size: 10, color: p.secondary),
+                        hasBudget
+                            ? '${money(widget.spent)} spent of ${money(widget.budget)}'
+                            : 'Spent today ${money(widget.spentToday)} · Tap for Plan',
+                        style: textStyle(context, size: 12, color: p.secondary),
                       ),
                     ],
                   ),
@@ -1058,247 +1290,39 @@ class _AdventureFinanceDetailsState extends State<_AdventureFinanceDetails> {
                   expanded
                       ? CupertinoIcons.chevron_up
                       : CupertinoIcons.chevron_down,
-                  color: p.ink,
-                  size: 20,
+                  size: 15,
+                  color: p.secondary,
                 ),
               ],
             ),
           ),
-          if (expanded)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
-              child: widget.child,
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AdventureQuickCategories extends StatelessWidget {
-  const _AdventureQuickCategories({
-    required this.shortcuts,
-    required this.onManage,
-    required this.onAdd,
-  });
-  final List<Category> shortcuts;
-  final VoidCallback onManage;
-  final ValueChanged<String> onAdd;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    return Surface(
-      key: const ValueKey('adventure-quick-categories'),
-      padding: const EdgeInsets.all(12),
-      elevated: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'QUICK CATEGORIES',
-                  style: textStyle(context, size: 12, weight: FontWeight.w800),
-                ),
-              ),
-              Press(
-                label: 'Manage quick categories',
-                onPressed: onManage,
-                color: p.surface,
-                raised: true,
-                radius: 2,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: Text(
-                  'Manage',
-                  style: textStyle(context, size: 11, color: p.accent),
-                ),
-              ),
-            ],
-          ),
-          if (shortcuts.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                'Choose up to four categories in Manage for quick entry.',
-                style: textStyle(context, size: 12, color: p.secondary),
-              ),
-            )
-          else ...[
-            const SizedBox(height: 8),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final large = MediaQuery.textScalerOf(context).scale(1) > 1.25;
-                final columns = large ? 2 : 4;
-                const spacing = 6.0;
-                final width =
-                    (constraints.maxWidth - spacing * (columns - 1)) / columns;
-                return Wrap(
-                  spacing: spacing,
-                  runSpacing: spacing,
-                  children: [
-                    for (final category in shortcuts)
-                      SizedBox(
-                        width: width,
-                        child: Press(
-                          key: ValueKey('quick-category-${category.id}'),
-                          label: 'Add ${category.name} entry',
-                          onPressed: () => onAdd(category.id),
-                          color: p.surface,
-                          raised: true,
-                          radius: 2,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 3,
-                            vertical: 8,
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconTile(
-                                categoryIcon(category.icon),
-                                color: categoryColor(context, category.icon),
-                                size: 34,
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                category.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: textStyle(
-                                  context,
-                                  size: 10,
-                                  weight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
+          AnimatedSwitcher(
+            duration: Duration(milliseconds: reduced ? 0 : 200),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeOutCubic,
+            child: expanded
+                ? Padding(
+                    key: const ValueKey('smart-pulse-expanded'),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (hasBudget) ...[
+                          BudgetBar(spent: widget.spent, budget: widget.budget),
+                          const SizedBox(height: 12),
+                        ],
+                        SecondaryButton(
+                          hasBudget
+                              ? 'Open monthly plan'
+                              : 'Set monthly budget',
+                          icon: CupertinoIcons.chart_bar,
+                          onPressed: widget.onOpenPlan,
                         ),
-                      ),
-                  ],
-                );
-              },
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _AdventureRecentEntries extends StatelessWidget {
-  const _AdventureRecentEntries({
-    required this.app,
-    required this.recent,
-    required this.spentToday,
-    required this.onHistory,
-  });
-  final AppController app;
-  final List<Entry> recent;
-  final int spentToday;
-  final VoidCallback onHistory;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    return Surface(
-      key: const ValueKey('adventure-recent-entries'),
-      padding: EdgeInsets.zero,
-      elevated: true,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 6, 4),
-            child: Row(
-              children: [
-                Image.asset(
-                  'assets/adventure/pixel_entry.png',
-                  width: 30,
-                  height: 30,
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.none,
-                  excludeFromSemantics: true,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Recent entries',
-                    style: textStyle(
-                      context,
-                      size: 15,
-                      weight: FontWeight.w800,
+                      ],
                     ),
-                  ),
-                ),
-                Press(
-                  label: 'View all entries in History',
-                  onPressed: onHistory,
-                  color: p.surface,
-                  raised: true,
-                  radius: 2,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 5,
-                  ),
-                  child: Text(
-                    'See all',
-                    style: textStyle(context, size: 11, color: p.accent),
-                  ),
-                ),
-              ],
-            ),
+                  )
+                : const SizedBox.shrink(key: ValueKey('smart-pulse-collapsed')),
           ),
-          if (recent.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(10),
-              child: QuietMessage(
-                'A fresh start',
-                'Add an entry to see your recent activity here.',
-                icon: CupertinoIcons.square_pencil,
-              ),
-            )
-          else ...[
-            const Rule(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Spent today',
-                      style: textStyle(context, size: 12, color: p.secondary),
-                    ),
-                  ),
-                  Text(
-                    money(spentToday),
-                    style: textStyle(
-                      context,
-                      size: 14,
-                      weight: FontWeight.w700,
-                      tabular: true,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            for (var index = 0; index < recent.length; index++) ...[
-              if (index > 0)
-                const Padding(
-                  padding: EdgeInsets.only(left: 64),
-                  child: Rule(),
-                ),
-              EntryRow(
-                entry: recent[index],
-                ledger: app.ledger,
-                onTap: () => pushPocket<void>(
-                  context,
-                  recent[index].loanId == null
-                      ? EntryDetailPage(app: app, id: recent[index].id)
-                      : LoanDetailPage(app: app, id: recent[index].loanId!),
-                ),
-              ),
-            ],
-          ],
         ],
       ),
     );
@@ -1332,7 +1356,9 @@ class BudgetBar extends StatelessWidget {
         ),
         child: Align(
           alignment: Alignment.centerLeft,
-          child: FractionallySizedBox(
+          child: AnimatedFractionallySizedBox(
+            duration: Duration(milliseconds: MotionScope.of(context) ? 0 : 300),
+            curve: Curves.easeOutCubic,
             widthFactor: fraction,
             heightFactor: 1,
             child: Container(
@@ -1417,9 +1443,15 @@ class HomeBalances extends StatelessWidget {
         .take(wallets.length <= 3 ? 3 : (large ? 1 : 2))
         .toList();
     final remaining = wallets.length - visible.length;
+    final showDetail =
+        p.style == VisualStyle.notebook ||
+        p.style == VisualStyle.powderBlue ||
+        p.style == VisualStyle.moss ||
+        p.style == VisualStyle.clay;
     return Surface(
       key: const ValueKey('home-balances'),
       padding: EdgeInsets.zero,
+      backgroundDetail: showDetail,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1427,14 +1459,6 @@ class HomeBalances extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(18, 8, 8, 0),
             child: Row(
               children: [
-                if (p.adventure) ...[
-                  IconTile(
-                    CupertinoIcons.creditcard_fill,
-                    color: p.accent,
-                    size: 34,
-                  ),
-                  const SizedBox(width: 8),
-                ],
                 Expanded(
                   child: Text(
                     'Total tracked balance',
@@ -1443,6 +1467,23 @@ class HomeBalances extends StatelessWidget {
                       size: 16,
                       weight: FontWeight.w600,
                     ),
+                  ),
+                ),
+                Press(
+                  key: const ValueKey('home-balance-privacy-toggle'),
+                  label: app.hideBalances ? 'Show balances' : 'Hide balances',
+                  padding: const EdgeInsets.all(8),
+                  radius: 16,
+                  onPressed: () {
+                    unawaited(app.selectionHapticIfEnabled());
+                    app.toggleHideBalances();
+                  },
+                  child: Icon(
+                    app.hideBalances
+                        ? CupertinoIcons.eye_slash
+                        : CupertinoIcons.eye,
+                    size: 18,
+                    color: p.secondary,
                   ),
                 ),
                 Press(
@@ -1500,6 +1541,8 @@ class HomeBalances extends StatelessWidget {
             child: Semantics(
               label: wallets.isEmpty
                   ? 'No active wallets. Add or restore a wallet to see a tracked balance.'
+                  : app.hideBalances
+                  ? 'Total tracked balance hidden across ${wallets.length} active wallets.'
                   : 'Total tracked balance ${money(l.activeWalletBalance)} across ${wallets.length} active wallets. Calculated from manual records.',
               child: ExcludeSemantics(
                 child: Column(
@@ -1509,15 +1552,19 @@ class HomeBalances extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text(
-                          wallets.isEmpty ? '—' : money(l.activeWalletBalance),
-                          key: const ValueKey('home-total-balance'),
+                        child: AnimatedMoneyText(
+                          l.activeWalletBalance,
+                          textKey: const ValueKey('home-total-balance'),
+                          empty: wallets.isEmpty,
+                          masked: app.hideBalances,
                           style: textStyle(
                             context,
                             size: large ? 36 : 44,
                             weight: FontWeight.w600,
                             tabular: true,
-                            color: l.activeWalletBalance < 0 ? p.danger : p.ink,
+                            color: !app.hideBalances && l.activeWalletBalance < 0
+                                ? p.danger
+                                : p.ink,
                           ),
                         ),
                       ),
@@ -1529,6 +1576,10 @@ class HomeBalances extends StatelessWidget {
                           : 'Active wallets · manual records',
                       style: textStyle(context, size: 12, color: p.secondary),
                     ),
+                    if (!app.hideBalances) ...[
+                      const SizedBox(height: 10),
+                      WalletShareBar(ledger: l),
+                    ],
                   ],
                 ),
               ),
@@ -1571,12 +1622,13 @@ class HomeWalletBalanceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final balance = app.ledger.calculate(wallet).balance;
     final p = Palette.of(context);
+    final hidden = app.hideBalances;
     return Column(
       children: [
         Press(
           key: ValueKey('home-wallet-${wallet.id}'),
           label:
-              '${wallet.label} tracked balance ${money(balance)}. $actionLabel.',
+              '${wallet.label} ${hidden ? 'balance hidden' : 'tracked balance ${money(balance)}'}. $actionLabel.',
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           onPressed: onTap,
           radius: 0,
@@ -1604,14 +1656,14 @@ class HomeWalletBalanceRow extends StatelessWidget {
                       ),
                     );
                     final value = Text(
-                      money(balance),
+                      hidden ? '₱••••••' : money(balance),
                       key: ValueKey('home-wallet-value-${wallet.id}'),
                       style: textStyle(
                         context,
                         size: 17,
                         weight: FontWeight.w600,
                         tabular: true,
-                        color: balance < 0 ? p.danger : p.ink,
+                        color: !hidden && balance < 0 ? p.danger : p.ink,
                       ),
                     );
                     return stacked
@@ -1644,9 +1696,31 @@ class HomeWalletBalanceRow extends StatelessWidget {
   }
 }
 
+class _HistoryDateRange {
+  const _HistoryDateRange({
+    required this.start,
+    required this.end,
+    this.presetLabel,
+  });
+
+  final String start;
+  final String end;
+  final String? presetLabel;
+
+  bool contains(String date) =>
+      date.compareTo(start) >= 0 && date.compareTo(end) <= 0;
+
+  String get label {
+    if (presetLabel != null) return presetLabel!;
+    if (start == end) return shortDate(start);
+    return '${shortDate(start)} – ${shortDate(end)}';
+  }
+}
+
 class HistoryPage extends StatefulWidget {
-  const HistoryPage({super.key, required this.app});
+  const HistoryPage({super.key, required this.app, this.initialWallet});
   final AppController app;
+  final Wallet? initialWallet;
   @override
   State<HistoryPage> createState() => _HistoryPageState();
 }
@@ -1654,9 +1728,10 @@ class HistoryPage extends StatefulWidget {
 class _HistoryPageState extends State<HistoryPage> {
   static const pageSize = 20;
   final ScrollController historyScroll = ScrollController();
+  final TextEditingController searchController = TextEditingController();
   EntryKind? kind;
-  Wallet? wallet;
-  String? dateFilter;
+  late Wallet? wallet = widget.initialWallet;
+  _HistoryDateRange? dateFilter;
   String? categoryFilter;
   String query = '';
   int page = 0;
@@ -1664,6 +1739,7 @@ class _HistoryPageState extends State<HistoryPage> {
   @override
   void dispose() {
     historyScroll.dispose();
+    searchController.dispose();
     super.dispose();
   }
 
@@ -1680,42 +1756,279 @@ class _HistoryPageState extends State<HistoryPage> {
     if (historyScroll.hasClients) historyScroll.jumpTo(0);
   }
 
-  Future<void> chooseHistoryDate() async {
-    var selected = dateFilter == null
-        ? widget.app.clock()
-        : localDay(dateFilter!);
-    final now = widget.app.clock();
-    final choice = await showPocketSheet<String>(
+  Future<void> _chooseCustomHistoryRange(DateTime now) async {
+    var start = dateFilter == null ? now : localDay(dateFilter!.start);
+    var end = dateFilter == null ? now : localDay(dateFilter!.end);
+    if (start.isAfter(now)) start = now;
+    if (end.isAfter(now)) end = now;
+    var editingEnd = false;
+    final range = await showPocketSheet<_HistoryDateRange>(
       context: context,
-      builder: (ctx) => SheetFrame(
-        title: 'Filter by date',
-        height: 390,
-        action: Press(
-          label: 'Apply selected date',
-          onPressed: () => Navigator.pop(ctx, dayKey(selected)),
-          child: Text(
-            'Done',
-            style: textStyle(ctx, color: Palette.of(ctx).accent),
-          ),
-        ),
-        child: Column(
-          children: [
-            GroupRow('All dates', onTap: () => Navigator.pop(ctx, '')),
-            Expanded(
-              child: CupertinoDatePicker(
-                mode: CupertinoDatePickerMode.date,
-                initialDateTime: selected.isAfter(now) ? now : selected,
-                minimumDate: DateTime(1900),
-                maximumDate: DateTime(now.year, now.month, now.day, 23, 59),
-                onDateTimeChanged: (value) => selected = value,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          final pal = Palette.of(ctx);
+          final active = editingEnd ? end : start;
+          return SheetFrame(
+            title: 'Custom date range',
+            height: 430,
+            action: Press(
+              label: 'Apply custom range',
+              onPressed: () {
+                final orderedStart = start.isAfter(end) ? end : start;
+                final orderedEnd = start.isAfter(end) ? start : end;
+                Navigator.pop(
+                  ctx,
+                  _HistoryDateRange(
+                    start: dayKey(orderedStart),
+                    end: dayKey(orderedEnd),
+                  ),
+                );
+              },
+              child: Text(
+                'Apply',
+                style: textStyle(ctx, color: pal.accent, weight: FontWeight.w600),
               ),
             ),
-          ],
-        ),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Press(
+                          key: const ValueKey('history-range-start'),
+                          onPressed: () => setSheet(() => editingEnd = false),
+                          color: !editingEnd ? pal.tint : pal.surface,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'From',
+                                style: textStyle(
+                                  ctx,
+                                  size: 11,
+                                  color: !editingEnd
+                                      ? pal.accent
+                                      : pal.secondary,
+                                ),
+                              ),
+                              Text(
+                                shortDate(dayKey(start)),
+                                style: textStyle(
+                                  ctx,
+                                  size: 14,
+                                  weight: FontWeight.w600,
+                                  color: !editingEnd ? pal.accent : pal.ink,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Press(
+                          key: const ValueKey('history-range-end'),
+                          onPressed: () => setSheet(() => editingEnd = true),
+                          color: editingEnd ? pal.tint : pal.surface,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'To',
+                                style: textStyle(
+                                  ctx,
+                                  size: 11,
+                                  color: editingEnd
+                                      ? pal.accent
+                                      : pal.secondary,
+                                ),
+                              ),
+                              Text(
+                                shortDate(dayKey(end)),
+                                style: textStyle(
+                                  ctx,
+                                  size: 14,
+                                  weight: FontWeight.w600,
+                                  color: editingEnd ? pal.accent : pal.ink,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: CupertinoDatePicker(
+                    key: ValueKey('custom-range-${editingEnd ? 'end' : 'start'}'),
+                    mode: CupertinoDatePickerMode.date,
+                    initialDateTime: active.isAfter(now) ? now : active,
+                    minimumDate: DateTime(1900),
+                    maximumDate: DateTime(now.year, now.month, now.day, 23, 59),
+                    onDateTimeChanged: (value) => setSheet(() {
+                      if (editingEnd) {
+                        end = value;
+                      } else {
+                        start = value;
+                      }
+                    }),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
-    if (choice != null && mounted) {
-      changeFilter(() => dateFilter = choice.isEmpty ? null : choice);
+    if (range != null && mounted) {
+      unawaited(widget.app.selectionHapticIfEnabled());
+      changeFilter(() => dateFilter = range);
+    }
+  }
+
+  Future<void> chooseHistoryDate() async {
+    final now = widget.app.clock();
+    final todayDay = DateTime(now.year, now.month, now.day);
+    var selected = dateFilter == null ? now : localDay(dateFilter!.end);
+    final presets = <(String, _HistoryDateRange)>[
+      (
+        'Today',
+        _HistoryDateRange(
+          start: dayKey(todayDay),
+          end: dayKey(todayDay),
+          presetLabel: 'Today',
+        ),
+      ),
+      (
+        'This Week',
+        _HistoryDateRange(
+          start: dayKey(
+            todayDay.subtract(Duration(days: todayDay.weekday - 1)),
+          ),
+          end: dayKey(todayDay),
+          presetLabel: 'This Week',
+        ),
+      ),
+      (
+        'This Month',
+        _HistoryDateRange(
+          start: dayKey(DateTime(todayDay.year, todayDay.month, 1)),
+          end: dayKey(todayDay),
+          presetLabel: 'This Month',
+        ),
+      ),
+      (
+        'Last 30 Days',
+        _HistoryDateRange(
+          start: dayKey(todayDay.subtract(const Duration(days: 29))),
+          end: dayKey(todayDay),
+          presetLabel: 'Last 30 Days',
+        ),
+      ),
+    ];
+
+    final choice = await showPocketSheet<Object>(
+      context: context,
+      builder: (ctx) {
+        final pal = Palette.of(ctx);
+        return SheetFrame(
+          title: 'Filter by date',
+          height: 430,
+          action: Press(
+            label: 'Apply selected date',
+            onPressed: () {
+              final day = dayKey(selected);
+              Navigator.pop(ctx, _HistoryDateRange(start: day, end: day));
+            },
+            child: Text('Done', style: textStyle(ctx, color: pal.accent)),
+          ),
+          child: Column(
+            children: [
+              GroupRow('All dates', onTap: () => Navigator.pop(ctx, 'all')),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                child: Row(
+                  children: [
+                    for (final (label, range) in presets)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Press(
+                          onPressed: () => Navigator.pop(ctx, range),
+                          color: dateFilter?.presetLabel == label
+                              ? pal.tint
+                              : pal.surface,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            label,
+                            style: textStyle(
+                              ctx,
+                              size: 13,
+                              weight: FontWeight.w600,
+                              color: dateFilter?.presetLabel == label
+                                  ? pal.accent
+                                  : pal.ink,
+                            ),
+                          ),
+                        ),
+                      ),
+                    Press(
+                      onPressed: () => Navigator.pop(ctx, 'custom'),
+                      color: pal.surface,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      child: Text(
+                        'Custom range…',
+                        style: textStyle(
+                          ctx,
+                          size: 13,
+                          weight: FontWeight.w600,
+                          color: pal.accent,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: CupertinoDatePicker(
+                  mode: CupertinoDatePickerMode.date,
+                  initialDateTime: selected.isAfter(now) ? now : selected,
+                  minimumDate: DateTime(1900),
+                  maximumDate: DateTime(now.year, now.month, now.day, 23, 59),
+                  onDateTimeChanged: (value) => selected = value,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'all') {
+      unawaited(widget.app.selectionHapticIfEnabled());
+      changeFilter(() => dateFilter = null);
+    } else if (choice == 'custom') {
+      await _chooseCustomHistoryRange(now);
+    } else if (choice is _HistoryDateRange) {
+      unawaited(widget.app.selectionHapticIfEnabled());
+      changeFilter(() => dateFilter = choice);
     }
   }
 
@@ -1760,7 +2073,7 @@ class _HistoryPageState extends State<HistoryPage> {
     }
   }
 
-  Future<void> chooseHistoryFilters() async {
+  Future<void> chooseHistoryFilters(List<Entry> matchingEntries) async {
     final ledger = widget.app.ledger;
     final action = await showPocketSheet<String>(
       context: context,
@@ -1774,7 +2087,7 @@ class _HistoryPageState extends State<HistoryPage> {
               'Date',
               subtitle: dateFilter == null
                   ? 'Any date'
-                  : shortDate(dateFilter!),
+                  : dateFilter!.label,
               onTap: () => Navigator.pop(ctx, 'date'),
             ),
             GroupRow(
@@ -1811,6 +2124,14 @@ class _HistoryPageState extends State<HistoryPage> {
                 'Clear filters',
                 onTap: () => Navigator.pop(ctx, 'clear'),
               ),
+            GroupRow(
+              'Export matching CSV',
+              subtitle:
+                  '${matchingEntries.length} ${matchingEntries.length == 1 ? 'entry' : 'entries'}',
+              icon: CupertinoIcons.doc_text,
+              last: true,
+              onTap: () => Navigator.pop(ctx, 'export_csv'),
+            ),
           ],
         ),
       ),
@@ -1826,6 +2147,30 @@ class _HistoryPageState extends State<HistoryPage> {
         dateFilter = null;
         categoryFilter = null;
       });
+    } else if (action == 'export_csv') {
+      final bridge = widget.app.bridge;
+      if (bridge == null) {
+        widget.app.notifyFeedback(
+          'CSV export is available in the Android app.',
+          tone: FeedbackTone.warning,
+        );
+        return;
+      }
+      try {
+        final exported = await bridge.export(
+          widget.app.ledger.encodeCsv(entries: matchingEntries),
+          'Ponpon-filtered-${dayKey(widget.app.clock())}.csv',
+          mimeType: 'text/csv',
+        );
+        if (exported) {
+          widget.app.notifyFeedback('CSV exported');
+        }
+      } catch (_) {
+        widget.app.notifyFeedback(
+          'Could not export CSV. Try another location.',
+          tone: FeedbackTone.warning,
+        );
+      }
     } else if (action.startsWith('wallet:')) {
       final id = action.substring('wallet:'.length);
       changeFilter(
@@ -1845,13 +2190,21 @@ class _HistoryPageState extends State<HistoryPage> {
           (e) =>
               (kind == null || (e.adjustment == null && kind == e.kind)) &&
               (wallet == null || wallet == e.wallet || wallet == e.toWallet) &&
-              (dateFilter == null || dateFilter == e.date) &&
+              (dateFilter == null || dateFilter!.contains(e.date)) &&
               (categoryFilter == null || categoryFilter == e.categoryId) &&
               ('${e.loanId == null ? '' : l.loan(e.loanId!)?.borrower ?? ''} ${e.adjustment != null ? 'Balance adjustment' : l.category(e.categoryId)?.name ?? 'Transfer'} ${e.note} ${money(e.centavos)} ${moneyInput(e.centavos)} ${l.wallet(e.wallet)!.label} ${l.wallet(e.toWallet)?.label ?? ''}'
                   .toLowerCase()
                   .contains(query.toLowerCase())),
         )
         .toList();
+    var filteredSpent = 0;
+    var filteredIncome = 0;
+    for (final e in entries) {
+      if (e.adjustment != null) continue;
+      if (e.kind == EntryKind.expense) filteredSpent += e.centavos;
+      if (e.kind == EntryKind.income) filteredIncome += e.centavos;
+    }
+    final filteredNet = filteredIncome - filteredSpent;
     final lastPage = entries.isEmpty ? 0 : (entries.length - 1) ~/ pageSize;
     if (page > lastPage) page = lastPage;
     final shownPage = page;
@@ -1859,83 +2212,45 @@ class _HistoryPageState extends State<HistoryPage> {
     final pageEntries = entries.skip(start).take(pageSize).toList();
     final appliedFilters = [
       if (wallet != null) wallet!.label,
-      if (dateFilter != null) shortDate(dateFilter!),
+      if (dateFilter != null) dateFilter!.label,
       if (categoryFilter != null)
         l.category(categoryFilter!)?.name ?? categoryFilter!,
     ];
-    if (p.adventure) {
-      return _adventureJournal(
-        context,
-        ledger: l,
-        entries: entries,
-        pageEntries: pageEntries,
-        start: start,
-        shownPage: shownPage,
-        lastPage: lastPage,
-        appliedFilters: appliedFilters,
-      );
-    }
+    final bottomInset = widget.initialWallet == null
+        ? MediaQuery.paddingOf(context).bottom + 110
+        : 24.0;
     return Column(
       children: [
-        if (p.adventure)
-          AdventureSectionHeader(
-            title: 'History',
-            eyebrow: 'TRANSACTION JOURNAL',
-            subtitle:
-                kind == null &&
-                    wallet == null &&
-                    dateFilter == null &&
-                    categoryFilter == null &&
-                    query.isEmpty
-                ? '${l.active.length} entries · newest first'
-                : '${entries.length} of ${l.active.length} entries match',
-            asset: 'assets/adventure/pixel_entry.png',
-            trailing: Press(
-              label: 'Add entry from History',
-              onPressed: () => openEntry(context, widget.app),
-              color: p.ink,
-              raised: true,
-              radius: 2,
-              padding: const EdgeInsets.all(8),
-              child: Icon(CupertinoIcons.plus, color: p.pixelGold, size: 21),
-            ),
-          )
-        else
+        if (widget.initialWallet == null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 6, 24, 8),
+            padding: EdgeInsets.fromLTRB(p.premium ? 20 : 24, 6, p.premium ? 20 : 24, 8),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'History',
-                              style: textStyle(
-                                context,
-                                size: 26,
-                                weight: FontWeight.w700,
-                              ),
-                            ),
-                            Text(
-                              kind == null &&
-                                      wallet == null &&
-                                      dateFilter == null &&
-                                      categoryFilter == null &&
-                                      query.isEmpty
-                                  ? '${l.active.length} entries · recent first'
-                                  : '${entries.length} of ${l.active.length} entries match',
-                              style: textStyle(
-                                context,
-                                size: 12,
-                                color: p.secondary,
-                              ),
-                            ),
-                          ],
+                      Text(
+                        'History',
+                        style: textStyle(
+                          context,
+                          size: p.premium ? 30 : 26,
+                          weight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        kind == null &&
+                                wallet == null &&
+                                dateFilter == null &&
+                                categoryFilter == null &&
+                                query.isEmpty
+                            ? '${l.active.length} entries · recent first'
+                            : '${entries.length} of ${l.active.length} entries match',
+                        style: textStyle(
+                          context,
+                          size: 12,
+                          color: p.secondary,
                         ),
                       ),
                     ],
@@ -1943,23 +2258,30 @@ class _HistoryPageState extends State<HistoryPage> {
                 ),
                 Press(
                   label: 'Add entry from History',
+                  color: p.premium ? p.surface : null,
+                  radius: p.premium ? 24 : null,
                   onPressed: () => openEntry(context, widget.app),
                   padding: const EdgeInsets.all(10),
                   child: Icon(CupertinoIcons.plus, color: p.accent, size: 22),
                 ),
               ],
             ),
-          ),
+          )
+        else
+          const SizedBox(height: 8),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: EdgeInsets.symmetric(horizontal: p.premium ? 20 : 24),
           child: CupertinoSearchTextField(
+            controller: searchController,
             placeholder: 'Search entries',
             placeholderStyle: textStyle(context, size: 15, color: p.secondary),
             style: textStyle(context, size: 15),
             decoration: BoxDecoration(
               color: p.surface,
               border: p.border,
-              borderRadius: BorderRadius.circular(p.controlCorner(9)),
+              borderRadius: BorderRadius.circular(
+                p.premium ? 16 : p.controlCorner(9),
+              ),
             ),
             itemColor: p.secondary,
             onChanged: (value) => changeFilter(() => query = value),
@@ -1967,7 +2289,7 @@ class _HistoryPageState extends State<HistoryPage> {
         ),
         const SizedBox(height: 4),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: EdgeInsets.symmetric(horizontal: p.premium ? 16 : 20),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -1976,13 +2298,18 @@ class _HistoryPageState extends State<HistoryPage> {
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: Press(
-                      onPressed: () => changeFilter(() => kind = choice),
-                      color: kind == choice ? p.tint : null,
+                      onPressed: () {
+                        unawaited(widget.app.selectionHapticIfEnabled());
+                        changeFilter(() => kind = choice);
+                      },
+                      color: kind == choice
+                          ? p.tint
+                          : (p.premium ? p.surface : null),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
+                        horizontal: 12,
                         vertical: 6,
                       ),
-                      radius: p.controlCorner(12),
+                      radius: p.premium ? 18 : p.controlCorner(12),
                       child: Text(
                         choice == null
                             ? 'All'
@@ -2005,13 +2332,18 @@ class _HistoryPageState extends State<HistoryPage> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
+          padding: EdgeInsets.fromLTRB(
+            p.premium ? 20 : 24,
+            0,
+            p.premium ? 20 : 24,
+            entries.isEmpty ? 4 : 2,
+          ),
           child: Press(
             key: const ValueKey('history-filters'),
             label: appliedFilters.isEmpty
                 ? 'Filters'
                 : 'Filters: ${appliedFilters.join(', ')}',
-            onPressed: chooseHistoryFilters,
+            onPressed: () => chooseHistoryFilters(entries),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             child: Row(
               children: [
@@ -2039,9 +2371,46 @@ class _HistoryPageState extends State<HistoryPage> {
             ),
           ),
         ),
+        if (entries.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              p.premium ? 20 : 24,
+              0,
+              p.premium ? 20 : 24,
+              4,
+            ),
+            child: Container(
+              key: const ValueKey('history-totals-bar'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: p.surface,
+                border: p.border,
+                borderRadius: BorderRadius.circular(
+                  p.premium ? 12 : p.controlCorner(8),
+                ),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Spent ${money(filteredSpent)}  ·  Received ${money(filteredIncome)}  ·  Net ${filteredNet < 0 ? '−${money(-filteredNet)}' : (filteredNet > 0 ? '+${money(filteredNet)}' : money(0))}',
+                  maxLines: 1,
+                  style: textStyle(
+                    context,
+                    size: 12,
+                    weight: FontWeight.w600,
+                    color: p.secondary,
+                    tabular: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
         Expanded(
           child: entries.isEmpty
               ? SingleChildScrollView(
+                  padding: EdgeInsets.only(bottom: bottomInset),
                   child: QuietMessage(
                     l.entries.isEmpty
                         ? 'Nothing recorded yet'
@@ -2059,7 +2428,12 @@ class _HistoryPageState extends State<HistoryPage> {
                 )
               : ListView.builder(
                   controller: historyScroll,
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                  padding: EdgeInsets.fromLTRB(
+                    p.premium ? 20 : 24,
+                    0,
+                    p.premium ? 20 : 24,
+                    bottomInset,
+                  ),
                   itemCount: pageEntries.length,
                   itemBuilder: (context, i) {
                     final e = pageEntries[i];
@@ -2090,9 +2464,20 @@ class _HistoryPageState extends State<HistoryPage> {
                               pageEntries[i + 1].date != e.date,
                           child: Column(
                             children: [
-                              EntryRow(
+                              SwipeableEntryRow(
                                 entry: e,
                                 ledger: l,
+                                onDelete: widget.app.busy
+                                    ? null
+                                    : () => widget.app.delete(e),
+                                onRepeat:
+                                    widget.app.repeatableEntry(e.id) == null
+                                    ? null
+                                    : () => openRepeatEntry(
+                                        context,
+                                        widget.app,
+                                        sourceId: e.id,
+                                      ),
                                 onTap: () => pushPocket<void>(
                                   context,
                                   e.loanId == null
@@ -2122,295 +2507,14 @@ class _HistoryPageState extends State<HistoryPage> {
         ),
         if (entries.length > pageSize)
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 4,
-              children: [
-                Press(
-                  key: const ValueKey('history-previous-page'),
-                  label: 'Previous history page',
-                  onPressed: shownPage == 0
-                      ? null
-                      : () => changePage(shownPage - 1),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 10,
-                  ),
-                  child: const Text('Previous'),
-                ),
-                Text(
-                  '${start + 1}–${start + pageEntries.length} of ${entries.length}',
-                  key: const ValueKey('history-page-range'),
-                  style: textStyle(context, size: 12, color: p.secondary),
-                ),
-                Press(
-                  key: const ValueKey('history-next-page'),
-                  label: 'Next history page',
-                  onPressed: shownPage == lastPage
-                      ? null
-                      : () => changePage(shownPage + 1),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 10,
-                  ),
-                  child: const Text('Next'),
-                ),
-              ],
+            padding: EdgeInsets.fromLTRB(
+              12,
+              0,
+              12,
+              widget.initialWallet == null
+                  ? MediaQuery.paddingOf(context).bottom + 94
+                  : 6,
             ),
-          ),
-      ],
-    );
-  }
-
-  Widget _adventureJournal(
-    BuildContext context, {
-    required Ledger ledger,
-    required List<Entry> entries,
-    required List<Entry> pageEntries,
-    required int start,
-    required int shownPage,
-    required int lastPage,
-    required List<String> appliedFilters,
-  }) {
-    final p = Palette.of(context);
-    final groups = <(String, List<Entry>)>[];
-    for (final entry in pageEntries) {
-      if (groups.isEmpty || groups.last.$1 != entry.date) {
-        groups.add((entry.date, <Entry>[entry]));
-      } else {
-        groups.last.$2.add(entry);
-      }
-    }
-    return Column(
-      key: const ValueKey('adventure-journal'),
-      children: [
-        AdventureSectionHeader(
-          title: 'History',
-          eyebrow: 'JOURNAL',
-          subtitle: appliedFilters.isEmpty
-              ? '${ledger.active.length} entries · grouped by date'
-              : '${entries.length} of ${ledger.active.length} entries match',
-          asset: 'assets/adventure/pixel_entry.png',
-          trailing: Press(
-            label: 'Add entry from History',
-            onPressed: () => openEntry(context, widget.app),
-            color: p.accent,
-            padding: const EdgeInsets.all(8),
-            child: Icon(CupertinoIcons.add, color: p.surface, size: 20),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-          child: PixelFrame(
-            fillColor: p.surface,
-            child: CupertinoSearchTextField(
-              placeholder: 'Find a note, wallet or amount',
-              placeholderStyle: textStyle(
-                context,
-                size: 14,
-                color: p.secondary,
-              ),
-              style: textStyle(context, size: 15),
-              decoration: BoxDecoration(color: p.surface),
-              itemColor: p.accent,
-              onChanged: (value) => changeFilter(() => query = value),
-            ),
-          ),
-        ),
-        SizedBox(
-          height: 46,
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            scrollDirection: Axis.horizontal,
-            children: [
-              for (final choice in [null, ...EntryKind.values])
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: PixelFrame(
-                    fillColor: kind == choice ? p.accent : p.surface,
-                    child: Press(
-                      label:
-                          '${choice == null ? 'All' : switch (choice) {
-                                  EntryKind.expense => 'Expenses',
-                                  EntryKind.income => 'Income',
-                                  EntryKind.transfer => 'Transfers',
-                                }} filter${kind == choice ? ', selected' : ''}',
-                      onPressed: () => changeFilter(() => kind = choice),
-                      color: kind == choice ? p.accent : p.surface,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 3,
-                      ),
-                      child: Text(
-                        choice == null
-                            ? 'All'
-                            : switch (choice) {
-                                EntryKind.expense => 'Expenses',
-                                EntryKind.income => 'Income',
-                                EntryKind.transfer => 'Transfers',
-                              },
-                        style: textStyle(
-                          context,
-                          size: 12,
-                          weight: FontWeight.w700,
-                          color: kind == choice ? p.surface : p.ink,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: PixelFrame(
-                  fillColor: p.surface,
-                  child: Press(
-                    key: const ValueKey('history-filters'),
-                    label: appliedFilters.isEmpty
-                        ? 'Filter by date, category or wallet'
-                        : 'Filters: ${appliedFilters.join(', ')}',
-                    onPressed: chooseHistoryFilters,
-                    color: p.surface,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 3,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          CupertinoIcons.slider_horizontal_3,
-                          size: 16,
-                          color: p.accent,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          appliedFilters.isEmpty
-                              ? 'Filter'
-                              : appliedFilters.join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textStyle(
-                            context,
-                            size: 12,
-                            weight: FontWeight.w600,
-                            color: p.ink,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: groups.isEmpty
-              ? SingleChildScrollView(
-                  child: QuietMessage(
-                    ledger.active.isEmpty
-                        ? 'The journal is empty'
-                        : 'No matching entries',
-                    ledger.active.isEmpty
-                        ? 'Recorded entries will be collected here by date.'
-                        : 'Change a filter or search another term.',
-                    icon: CupertinoIcons.book,
-                    action: ledger.active.isEmpty
-                        ? PrimaryButton(
-                            'Record an entry',
-                            onPressed: () => openEntry(context, widget.app),
-                          )
-                        : null,
-                  ),
-                )
-              : ListView.builder(
-                  controller: historyScroll,
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                  itemCount: groups.length,
-                  itemBuilder: (context, index) {
-                    final group = groups[index];
-                    final date = group.$1;
-                    final today = date == dayKey(widget.app.clock());
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: PixelFrame(
-                        fillColor: p.surface,
-                        padding: const EdgeInsets.all(3),
-                        child: Column(
-                          children: [
-                            Container(
-                              color: p.ink,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 7,
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    CupertinoIcons.calendar,
-                                    color: p.pixelGold,
-                                    size: 16,
-                                  ),
-                                  const SizedBox(width: 7),
-                                  Expanded(
-                                    child: Text(
-                                      today ? 'TODAY' : shortDate(date),
-                                      style: textStyle(
-                                        context,
-                                        size: 12,
-                                        weight: FontWeight.w800,
-                                        color: p.surface,
-                                      ),
-                                    ),
-                                  ),
-                                  Text(
-                                    '${group.$2.length} ${group.$2.length == 1 ? 'entry' : 'entries'}',
-                                    style: textStyle(
-                                      context,
-                                      size: 11,
-                                      color: p.pixelGold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            for (var i = 0; i < group.$2.length; i++) ...[
-                              EntryRow(
-                                entry: group.$2[i],
-                                ledger: ledger,
-                                onTap: () {
-                                  final entry = group.$2[i];
-                                  pushPocket<void>(
-                                    context,
-                                    entry.loanId == null
-                                        ? EntryDetailPage(
-                                            app: widget.app,
-                                            id: entry.id,
-                                          )
-                                        : LoanDetailPage(
-                                            app: widget.app,
-                                            id: entry.loanId!,
-                                          ),
-                                  );
-                                },
-                              ),
-                              if (i < group.$2.length - 1)
-                                const Padding(
-                                  padding: EdgeInsets.only(left: 70),
-                                  child: Rule(),
-                                ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
-        if (entries.length > pageSize)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
             child: Wrap(
               alignment: WrapAlignment.center,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -2493,9 +2597,15 @@ class _PlanPageState extends State<PlanPage> {
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     final l = widget.app.ledger;
+    final now = widget.app.clock();
+    final isCurrentMonth = month.year == now.year && month.month == now.month;
     final key = monthKey(month);
     final spent = l.total(EntryKind.expense, month: key);
     final budget = l.budgets[key] ?? 0;
+    final prevMonth = DateTime(month.year, month.month - 1);
+    final prevBudget = (month.year > 1900 || month.month > 1)
+        ? (l.budgets[monthKey(prevMonth)] ?? 0)
+        : 0;
     final categories = otherExpenseLast(
       l.categories
           .map(
@@ -2507,83 +2617,133 @@ class _PlanPageState extends State<PlanPage> {
         ..sort((a, b) => b.$2.compareTo(a.$2)),
       (item) => item.$1,
     );
-    if (p.adventure) {
-      return _adventurePlan(
-        context,
-        p: p,
-        key: key,
-        spent: spent,
-        budget: budget,
-        categories: categories,
-      );
-    }
+    final showDetail =
+        p.premium ||
+        p.style == VisualStyle.notebook ||
+        p.style == VisualStyle.powderBlue ||
+        p.style == VisualStyle.moss ||
+        p.style == VisualStyle.clay;
+    final hasFixedBills = l.bills.any(
+      (bill) => !bill.deleted && bill.paymentCount != null,
+    );
     return ListView(
       key: const ValueKey('plan-scroll'),
-      padding: EdgeInsets.zero,
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.paddingOf(context).bottom + 110,
+      ),
       children: [
-        if (p.adventure)
-          AdventureSectionHeader(
-            title: 'Plan',
-            eyebrow: 'MONTHLY BUDGET',
-            subtitle: 'Set a clear limit and follow bill progress.',
-            asset: 'assets/adventure/pixel_bills.png',
-          )
-        else
-          const PageHeading(
-            'Plan',
-            subtitle: 'A simple limit. A clearer month.',
-          ),
+        const PageHeading(
+          'Plan',
+          subtitle: 'A simple limit. A clearer month.',
+        ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: EdgeInsets.symmetric(horizontal: p.premium ? 20 : 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Press(
-                    label: 'Previous month',
-                    onPressed: month.year > 1900 || month.month > 1
-                        ? () => setState(
-                            () => month = DateTime(month.year, month.month - 1),
-                          )
-                        : null,
-                    padding: const EdgeInsets.all(12),
-                    child: Icon(
-                      CupertinoIcons.chevron_left,
-                      size: 18,
-                      color: p.accent,
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      '${monthNames[month.month - 1]} ${month.year}',
-                      textAlign: TextAlign.center,
-                      style: textStyle(
-                        context,
-                        size: 17,
-                        weight: FontWeight.w600,
+              Container(
+                decoration: p.premium
+                    ? BoxDecoration(
+                        color: p.surface,
+                        borderRadius: BorderRadius.circular(20),
+                        border: p.border,
+                        boxShadow: p.cardShadows,
+                      )
+                    : null,
+                padding: p.premium
+                    ? const EdgeInsets.symmetric(horizontal: 4, vertical: 2)
+                    : EdgeInsets.zero,
+                child: Row(
+                  children: [
+                    Press(
+                      label: 'Previous month',
+                      onPressed: month.year > 1900 || month.month > 1
+                          ? () => setState(
+                              () => month = DateTime(
+                                month.year,
+                                month.month - 1,
+                              ),
+                            )
+                          : null,
+                      padding: const EdgeInsets.all(12),
+                      child: Icon(
+                        CupertinoIcons.chevron_left,
+                        size: 18,
+                        color: p.accent,
                       ),
                     ),
-                  ),
-                  Press(
-                    label: 'Next month',
-                    onPressed: month.year < 2200 || month.month < 12
-                        ? () => setState(
-                            () => month = DateTime(month.year, month.month + 1),
-                          )
-                        : null,
-                    padding: const EdgeInsets.all(12),
-                    child: Icon(
-                      CupertinoIcons.chevron_right,
-                      size: 18,
-                      color: p.accent,
+                    Expanded(
+                      child: Press(
+                        key: const ValueKey('plan-month-label'),
+                        label: isCurrentMonth
+                            ? '${monthNames[month.month - 1]} ${month.year}'
+                            : 'Jump to current month',
+                        onPressed: isCurrentMonth
+                            ? null
+                            : () {
+                                unawaited(
+                                  widget.app.selectionHapticIfEnabled(),
+                                );
+                                setState(
+                                  () => month = DateTime(now.year, now.month),
+                                );
+                              },
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '${monthNames[month.month - 1]} ${month.year}',
+                              textAlign: TextAlign.center,
+                              style: textStyle(
+                                context,
+                                size: 17,
+                                weight: FontWeight.w600,
+                              ),
+                            ),
+                            if (!isCurrentMonth)
+                              Text(
+                                'Tap for ${monthNames[now.month - 1]}',
+                                textAlign: TextAlign.center,
+                                style: textStyle(
+                                  context,
+                                  size: 11,
+                                  color: p.accent,
+                                  weight: FontWeight.w600,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                    Press(
+                      label: 'Next month',
+                      onPressed: month.year < 2200 || month.month < 12
+                          ? () => setState(
+                              () => month = DateTime(
+                                month.year,
+                                month.month + 1,
+                              ),
+                            )
+                          : null,
+                      padding: const EdgeInsets.all(12),
+                      child: Icon(
+                        CupertinoIcons.chevron_right,
+                        size: 18,
+                        color: p.accent,
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 16),
               Surface(
                 key: const ValueKey('plan-spending-card'),
+                elevated: p.premium,
+                backgroundDetail: showDetail,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -2615,6 +2775,67 @@ class _PlanPageState extends State<PlanPage> {
                           color: spent <= budget ? p.secondary : p.danger,
                         ),
                       ),
+                      if (isCurrentMonth) ...[
+                        const SizedBox(height: 10),
+                        Builder(
+                          builder: (context) {
+                            final daysInMonth = DateTime(
+                              month.year,
+                              month.month + 1,
+                              0,
+                            ).day;
+                            final daysLeft = math.max(
+                              1,
+                              daysInMonth - now.day + 1,
+                            );
+                            final remaining = budget - spent;
+                            final dailySafe = remaining <= 0
+                                ? 0
+                                : remaining ~/ daysLeft;
+                            return Container(
+                              key: const ValueKey('plan-daily-pace'),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: remaining < 0
+                                    ? p.danger.withValues(alpha: .10)
+                                    : p.tint,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    remaining < 0
+                                        ? CupertinoIcons.exclamationmark_circle
+                                        : CupertinoIcons.speedometer,
+                                    size: 15,
+                                    color: remaining < 0 ? p.danger : p.accent,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      remaining < 0
+                                          ? 'Safe to spend today: ₱0.00 · over budget'
+                                          : 'Safe to spend today: ${money(dailySafe)}/day · $daysLeft ${daysLeft == 1 ? 'day' : 'days'} left',
+                                      style: textStyle(
+                                        context,
+                                        size: 12,
+                                        weight: FontWeight.w600,
+                                        color: remaining < 0
+                                            ? p.danger
+                                            : p.accent,
+                                        tabular: true,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                       const SizedBox(height: 12),
                     ],
                     SecondaryButton(
@@ -2622,13 +2843,52 @@ class _PlanPageState extends State<PlanPage> {
                       icon: CupertinoIcons.slider_horizontal_3,
                       onPressed: widget.app.busy ? null : edit,
                     ),
+                    if (budget == 0 && prevBudget > 0) ...[
+                      const SizedBox(height: 10),
+                      SecondaryButton(
+                        key: const ValueKey('plan-copy-prev-budget'),
+                        'Copy ${monthNames[prevMonth.month - 1]} budget (${money(prevBudget)})',
+                        icon: CupertinoIcons.doc_on_doc,
+                        onPressed: widget.app.busy
+                            ? null
+                            : () async {
+                                unawaited(
+                                  widget.app.confirmHapticIfEnabled(),
+                                );
+                                await widget.app.setBudget(key, prevBudget);
+                                if (mounted) {
+                                  setState(
+                                    () => error = widget.app.storageError,
+                                  );
+                                }
+                              },
+                      ),
+                    ],
                   ],
                 ),
               ),
-              if (p.adventure) ...[
+              if (p.premium && hasFixedBills) ...[
                 const SizedBox(height: 14),
-                AdventureBillsProgress(ledger: l),
+                PremiumBillsProgress(ledger: l),
               ],
+              const SizedBox(height: 14),
+              _PlanCashflowCard(ledger: l, monthKeyValue: key, spent: spent),
+              const SizedBox(height: 14),
+              _SpendingTrendCard(
+                ledger: l,
+                selectedMonth: month,
+                budget: budget,
+                onSelectMonth: (target) {
+                  unawaited(widget.app.selectionHapticIfEnabled());
+                  setState(() => month = target);
+                },
+              ),
+              const SizedBox(height: 14),
+              PlanGoalsCard(
+                ledger: l,
+                onOpenGoals: () =>
+                    pushPocket<void>(context, GoalsPage(app: widget.app)),
+              ),
               ErrorLine(error),
               const SizedBox(height: 24),
               Text(
@@ -2636,36 +2896,63 @@ class _PlanPageState extends State<PlanPage> {
                 style: textStyle(context, size: 19, weight: FontWeight.w600),
               ),
               const SizedBox(height: 16),
-              if (categories.isEmpty)
-                const QuietMessage(
-                  'Room to begin',
-                  'Recorded expenses will appear here by category.',
-                  icon: CupertinoIcons.chart_bar,
-                )
-              else
-                Surface(
-                  key: const ValueKey('plan-category-card'),
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < categories.length; i++)
-                        GroupRow(
-                          categories[i].$1.name,
-                          icon: categoryIcon(categories[i].$1.icon),
-                          trailing: Text(
-                            money(categories[i].$2),
-                            style: textStyle(
-                              context,
-                              size: 15,
-                              weight: FontWeight.w600,
-                              tabular: true,
-                            ),
-                          ),
-                          last: i == categories.length - 1,
-                        ),
-                    ],
-                  ),
+              AnimatedSwitcher(
+                duration: Duration(
+                  milliseconds: MotionScope.of(context) ? 0 : 180,
                 ),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                child: categories.isEmpty
+                    ? QuietMessage(
+                        key: ValueKey('plan-empty-$key'),
+                        'Room to begin',
+                        'Recorded expenses will appear here by category.',
+                        icon: CupertinoIcons.chart_bar,
+                      )
+                    : KeyedSubtree(
+                        key: ValueKey('plan-category-month-$key'),
+                        child: Surface(
+                          key: const ValueKey('plan-category-card'),
+                          elevated: p.premium,
+                          padding: EdgeInsets.zero,
+                          child: Column(
+                            children: [
+                              for (var i = 0; i < categories.length; i++)
+                                GroupRow(
+                                  categories[i].$1.name,
+                                  subtitle: spent > 0
+                                      ? '${((categories[i].$2 * 100) / spent).round()}% of spending'
+                                      : null,
+                                  icon: categoryIcon(categories[i].$1.icon),
+                                  iconColor: categoryColor(
+                                    context,
+                                    categories[i].$1.icon,
+                                    colorOverride: categories[i].$1.color,
+                                  ),
+                                  barFraction: spent > 0
+                                      ? categories[i].$2 / spent
+                                      : 0,
+                                  barColor: categoryColor(
+                                    context,
+                                    categories[i].$1.icon,
+                                    colorOverride: categories[i].$1.color,
+                                  ),
+                                  trailing: Text(
+                                    money(categories[i].$2),
+                                    style: textStyle(
+                                      context,
+                                      size: 15,
+                                      weight: FontWeight.w600,
+                                      tabular: true,
+                                    ),
+                                  ),
+                                  last: i == categories.length - 1,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+              ),
               const SizedBox(height: 24),
               Text(
                 'Only expenses count toward this budget. Income and transfers are kept separate.',
@@ -2678,308 +2965,258 @@ class _PlanPageState extends State<PlanPage> {
       ],
     );
   }
+}
 
-  Widget _adventurePlan(
-    BuildContext context, {
-    required Palette p,
-    required String key,
-    required int spent,
-    required int budget,
-    required List<(Category, int)> categories,
-  }) {
-    final ledger = widget.app.ledger;
-    final monthLabel = '${monthNames[month.month - 1]} ${month.year}';
-    final remaining = budget - spent;
-    return ListView(
-      key: const ValueKey('adventure-plan-dashboard'),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 18),
-      children: [
-        AdventureSectionHeader(
-          title: 'Plan',
-          eyebrow: 'MONTHLY GOAL BOARD',
-          subtitle: 'Budget target and fixed-term bill progress',
-          asset: 'assets/adventure/pixel_bills.png',
-        ),
-        PixelFrame(
-          fillColor: p.ink,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          child: Row(
+class _PlanCashflowCard extends StatelessWidget {
+  const _PlanCashflowCard({
+    required this.ledger,
+    required this.monthKeyValue,
+    required this.spent,
+  });
+
+  final Ledger ledger;
+  final String monthKeyValue;
+  final int spent;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final income = ledger.total(EntryKind.income, month: monthKeyValue);
+    final net = income - spent;
+    Widget metric(String label, int centavos, Color valueColor, {bool signed = false}) =>
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Press(
-                label: 'Previous month',
-                onPressed: month.year > 1900 || month.month > 1
-                    ? () => setState(
-                        () => month = DateTime(month.year, month.month - 1),
-                      )
-                    : null,
-                color: p.ink,
-                padding: const EdgeInsets.all(10),
-                child: Icon(CupertinoIcons.chevron_left, color: p.pixelGold),
+              Text(
+                label,
+                style: textStyle(
+                  context,
+                  size: 10,
+                  weight: FontWeight.w700,
+                  color: p.secondary,
+                ),
               ),
-              Expanded(
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
                 child: Text(
-                  monthLabel,
-                  textAlign: TextAlign.center,
+                  signed
+                      ? (centavos > 0
+                            ? '+${money(centavos)}'
+                            : centavos < 0
+                            ? '−${money(-centavos)}'
+                            : money(0))
+                      : money(centavos),
                   style: textStyle(
                     context,
-                    size: 16,
-                    weight: FontWeight.w800,
-                    color: p.surface,
+                    size: 15,
+                    weight: FontWeight.w700,
+                    color: valueColor,
+                    tabular: true,
                   ),
                 ),
               ),
-              Press(
-                label: 'Next month',
-                onPressed: month.year < 2200 || month.month < 12
-                    ? () => setState(
-                        () => month = DateTime(month.year, month.month + 1),
-                      )
-                    : null,
-                color: p.ink,
-                padding: const EdgeInsets.all(10),
-                child: Icon(CupertinoIcons.chevron_right, color: p.pixelGold),
-              ),
             ],
           ),
-        ),
-        const SizedBox(height: 10),
-        PixelFrame(
-          key: const ValueKey('plan-spending-card'),
-          fillColor: p.ink,
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        );
+    return Surface(
+      key: const ValueKey('plan-cashflow-card'),
+      elevated: p.premium,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Monthly cashflow',
+            style: textStyle(context, size: 15, weight: FontWeight.w700),
+          ),
+          const SizedBox(height: 12),
+          Row(
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'SPENT THIS MONTH',
-                          style: textStyle(
-                            context,
-                            size: 10,
-                            weight: FontWeight.w800,
-                            color: p.pixelGold,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            money(spent),
-                            style: textStyle(
-                              context,
-                              size: 31,
-                              weight: FontWeight.w800,
-                              color: p.surface,
-                              tabular: true,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Image.asset(
-                    'assets/adventure/pixel_bills.png',
-                    width: 54,
-                    height: 54,
-                    fit: BoxFit.contain,
-                    filterQuality: FilterQuality.none,
-                    excludeFromSemantics: true,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      budget == 0
-                          ? 'NO LIMIT SET'
-                          : remaining >= 0
-                          ? '${money(remaining)} LEFT OF ${money(budget)}'
-                          : '${money(-remaining)} OVER ${money(budget)}',
-                      style: textStyle(
-                        context,
-                        size: 11,
-                        weight: FontWeight.w800,
-                        color: remaining < 0 ? p.danger : p.surface,
-                      ),
-                    ),
-                  ),
-                  Press(
-                    key: const ValueKey('adventure-edit-budget'),
-                    label: budget > 0
-                        ? 'Edit monthly budget'
-                        : 'Set monthly budget',
-                    onPressed: widget.app.busy ? null : edit,
-                    color: p.pixelGold,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 7,
-                    ),
-                    child: Text(
-                      budget > 0 ? 'EDIT' : 'SET GOAL',
-                      style: textStyle(
-                        context,
-                        size: 10,
-                        weight: FontWeight.w900,
-                        color: p.ink,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (budget > 0) ...[
-                const SizedBox(height: 11),
-                BudgetBar(
-                  spent: spent,
-                  budget: budget,
-                  trackColor: p.secondary.withValues(alpha: .42),
-                  fillColor: spent > budget ? p.danger : p.pixelGold,
-                ),
-              ],
-              if (error != null) ...[
-                const SizedBox(height: 7),
-                ErrorLine(error),
-              ],
+              metric('INCOME', income, p.green),
+              const SizedBox(width: 8),
+              metric('EXPENSES', spent, p.ink),
+              const SizedBox(width: 8),
+              metric('NET', net, net < 0 ? p.danger : p.accent, signed: true),
             ],
           ),
-        ),
-        const SizedBox(height: 10),
-        PixelFrame(
-          fillColor: p.surface,
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'FIXED-TERM BILLS',
-                      style: textStyle(
-                        context,
-                        size: 12,
-                        weight: FontWeight.w900,
-                        color: p.ink,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '${ledger.bills.where((bill) => !bill.deleted && bill.paymentCount != null).length} TRACKED',
-                    style: textStyle(
-                      context,
-                      size: 9,
-                      weight: FontWeight.w800,
-                      color: p.secondary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              AdventureBillsProgress(ledger: ledger),
-              if (!ledger.bills.any(
-                (bill) => !bill.deleted && bill.paymentCount != null,
-              ))
-                Padding(
-                  padding: const EdgeInsets.only(top: 7),
-                  child: Text(
-                    'Fixed-term payment progress will appear here.',
-                    style: textStyle(context, size: 12, color: p.secondary),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        PixelFrame(
-          key: const ValueKey('plan-category-card'),
-          fillColor: p.surface,
-          child: Column(
-            children: [
-              Press(
-                key: const ValueKey('adventure-plan-breakdown-toggle'),
-                label: breakdownExpanded
-                    ? 'Hide expense breakdown'
-                    : 'Show expense breakdown',
-                onPressed: () =>
-                    setState(() => breakdownExpanded = !breakdownExpanded),
-                color: p.surface,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 9,
-                ),
-                child: Row(
-                  children: [
-                    Icon(CupertinoIcons.chart_pie, color: p.accent, size: 18),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Expense breakdown',
-                        style: textStyle(
-                          context,
-                          size: 14,
-                          weight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      '${categories.length} categories',
-                      style: textStyle(context, size: 11, color: p.secondary),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      breakdownExpanded
-                          ? CupertinoIcons.chevron_up
-                          : CupertinoIcons.chevron_down,
-                      size: 15,
-                      color: p.accent,
-                    ),
-                  ],
-                ),
-              ),
-              if (breakdownExpanded)
-                if (categories.isEmpty)
-                  const QuietMessage(
-                    'No expenses yet',
-                    'Recorded expenses will appear by category.',
-                    icon: CupertinoIcons.chart_bar,
-                  )
-                else
-                  for (var i = 0; i < categories.length; i++)
-                    GroupRow(
-                      categories[i].$1.name,
-                      icon: categoryIcon(categories[i].$1.icon),
-                      trailing: Text(
-                        money(categories[i].$2),
-                        style: textStyle(
-                          context,
-                          size: 14,
-                          weight: FontWeight.w700,
-                          tabular: true,
-                        ),
-                      ),
-                      last: i == categories.length - 1,
-                    ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 9, 4, 0),
-          child: Text(
-            'Only expenses count toward the goal. Income and transfers stay separate.',
-            style: textStyle(context, size: 11, color: p.surface),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
+}
+
+class _SpendingTrendCard extends StatelessWidget {
+  const _SpendingTrendCard({
+    required this.ledger,
+    required this.selectedMonth,
+    required this.budget,
+    required this.onSelectMonth,
+  });
+
+  final Ledger ledger;
+  final DateTime selectedMonth;
+  final int budget;
+  final ValueChanged<DateTime> onSelectMonth;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final reduced = MotionScope.of(context);
+    final months = [
+      for (var i = 5; i >= 0; i--)
+        DateTime(selectedMonth.year, selectedMonth.month - i),
+    ];
+    final totals = [
+      for (final m in months)
+        ledger.total(EntryKind.expense, month: monthKey(m)),
+    ];
+    final maxSpent = totals.fold<int>(budget > 0 ? budget : 1, math.max);
+    return Surface(
+      key: const ValueKey('plan-trend-card'),
+      elevated: p.premium,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '6-month spending trend',
+                  style: textStyle(context, size: 15, weight: FontWeight.w700),
+                ),
+              ),
+              Text(
+                'Tap bar to view',
+                style: textStyle(context, size: 11, color: p.secondary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 92,
+            child: Stack(
+              children: [
+                if (budget > 0)
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _BudgetLinePainter(
+                        ratio: (budget / maxSpent).clamp(0.0, 1.0),
+                        color: p.accent.withValues(alpha: .35),
+                      ),
+                    ),
+                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (var i = 0; i < months.length; i++)
+                      Expanded(
+                        child: Press(
+                          key: ValueKey('plan-trend-${monthKey(months[i])}'),
+                          label:
+                              '${monthNames[months[i].month - 1]} ${months[i].year}: ${money(totals[i])}',
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 3,
+                            vertical: 2,
+                          ),
+                          onPressed: () => onSelectMonth(months[i]),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: AnimatedFractionallySizedBox(
+                                    duration: Duration(
+                                      milliseconds: reduced ? 0 : 280,
+                                    ),
+                                    curve: Curves.easeOutCubic,
+                                    widthFactor: .72,
+                                    heightFactor: maxSpent <= 0
+                                        ? 0.08
+                                        : (totals[i] / maxSpent).clamp(
+                                            0.08,
+                                            1.0,
+                                          ),
+                                    child: AnimatedContainer(
+                                      duration: Duration(
+                                        milliseconds: reduced ? 0 : 280,
+                                      ),
+                                      curve: Curves.easeOutCubic,
+                                      decoration: BoxDecoration(
+                                        color:
+                                            months[i].year ==
+                                                    selectedMonth.year &&
+                                                months[i].month ==
+                                                    selectedMonth.month
+                                            ? p.accent
+                                            : p.tint,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                monthNames[months[i].month - 1].substring(0, 3),
+                                style: textStyle(
+                                  context,
+                                  size: 11,
+                                  weight:
+                                      months[i].year == selectedMonth.year &&
+                                          months[i].month == selectedMonth.month
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color:
+                                      months[i].year == selectedMonth.year &&
+                                          months[i].month == selectedMonth.month
+                                      ? p.accent
+                                      : p.secondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BudgetLinePainter extends CustomPainter {
+  const _BudgetLinePainter({required this.ratio, required this.color});
+  final double ratio;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final chartHeight = math.max(1.0, size.height - 22.0);
+    final y = chartHeight * (1.0 - ratio);
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.2;
+    const dash = 5.0;
+    const gap = 4.0;
+    for (double x = 0; x < size.width; x += dash + gap) {
+      canvas.drawLine(
+        Offset(x, y),
+        Offset(math.min(size.width, x + dash), y),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BudgetLinePainter oldDelegate) =>
+      oldDelegate.ratio != ratio || oldDelegate.color != color;
 }
 
 class PocketPage extends StatelessWidget {
@@ -3053,7 +3290,7 @@ class EntryDetailPage extends StatelessWidget {
                       : categoryIcon(category?.icon),
                   color: e.kind == EntryKind.transfer
                       ? p.blue
-                      : categoryColor(context, category?.icon),
+                      : categoryDisplayColor(context, category),
                   size: 48,
                 ),
                 const SizedBox(width: 14),
@@ -3388,171 +3625,184 @@ class _WalletsPageState extends State<WalletsPage> {
               Builder(
                 builder: (context) {
                   final calc = widget.app.ledger.calculate(wallet);
-                  final summary = Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          wallet.label,
-                          style: textStyle(
-                            context,
-                            size: 20,
-                            weight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          money(calc.balance),
-                          style: textStyle(
-                            context,
-                            size: 24,
-                            weight: FontWeight.w600,
-                            tabular: true,
-                          ),
-                        ),
-                      ),
-                      if (!isScoped) ...[
-                        const SizedBox(width: 6),
-                        Icon(
-                          CupertinoIcons.chevron_right,
-                          size: 16,
-                          color: p.secondary,
-                        ),
-                      ],
-                    ],
+                  final cardWidget = WalletCard(
+                    wallet: wallet,
+                    balance: calc.balance,
+                    inflow: calc.income + calc.incoming,
+                    outflow: calc.expenses + calc.outgoing,
+                    masked: widget.app.hideBalances,
+                    compact: true,
+                    footerHint: isScoped ? null : 'Tap to manage',
                   );
-                  final summaryHeader = isScoped
-                      ? Padding(
-                          padding: const EdgeInsets.all(18),
-                          child: summary,
-                        )
-                      : Press(
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (isScoped)
+                        cardWidget
+                      else
+                        Press(
                           key: ValueKey('wallet-open-manage-${wallet.id}'),
                           label: 'Manage ${wallet.label}',
-                          radius: 0,
-                          padding: const EdgeInsets.all(18),
+                          padding: EdgeInsets.zero,
+                          radius: 18,
                           onPressed: () => pushPocket<void>(
                             context,
                             WalletsPage(app: widget.app, wallet: wallet),
                           ),
-                          child: summary,
-                        );
-                  return Surface(
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        summaryHeader,
-                        const Rule(),
-                        GroupRow(
-                          'Wallet settings',
-                          subtitle: wallet.archived
-                              ? 'Archived · history is kept'
-                              : 'Name, icon, color and quick entry',
-                          icon: walletIcon(wallet.icon),
-                          onTap: () => pushPocket<void>(
-                            context,
-                            WalletEditorPage(app: widget.app, wallet: wallet),
-                          ),
+                          child: cardWidget,
                         ),
-                        GroupRow(
-                          'Remove wallet',
-                          subtitle: widget.app.ledger.hasWalletHistory(wallet)
-                              ? 'Archive and keep recorded history'
-                              : 'Recoverable from Hidden wallets',
-                          icon: CupertinoIcons.minus_circle,
-                          onTap: widget.app.busy
-                              ? null
-                              : () async {
-                                  final ok = await confirmWalletRemoval(
-                                    context,
-                                    widget.app,
-                                    wallet,
-                                  );
-                                  if (mounted && !ok) {
-                                    setState(
-                                      () => error = widget.app.storageError,
-                                    );
-                                  }
-                                },
-                        ),
-                        GroupRow(
-                          'Check balance',
-                          subtitle:
-                              'Compare with the actual amount in this wallet',
-                          icon: CupertinoIcons.checkmark_circle,
-                          onTap: widget.app.busy
-                              ? null
-                              : () => pushPocket<void>(
-                                  context,
-                                  BalanceCheckPage(
+                      const SizedBox(height: 10),
+                      Surface(
+                        padding: EdgeInsets.zero,
+                        child: Column(
+                          children: [
+                            GroupRow(
+                              'View transactions',
+                              subtitle: 'Filter History to ${wallet.label}',
+                              icon: CupertinoIcons.list_bullet,
+                              onTap: () => pushPocket<void>(
+                                context,
+                                PocketPage(
+                                  '${wallet.label} transactions',
+                                  child: HistoryPage(
                                     app: widget.app,
-                                    wallet: wallet,
+                                    initialWallet: wallet,
                                   ),
                                 ),
-                        ),
-                        GroupRow(
-                          'Opening balance',
-                          subtitle: 'Tap to change',
-                          trailing: Text(
-                            money(calc.opening),
-                            style: textStyle(context, size: 14, tabular: true),
-                          ),
-                          onTap: widget.app.busy ? null : () => opening(wallet),
-                        ),
-                        GroupRow(
-                          'Income',
-                          trailing: Text(
-                            '+${money(calc.income)}',
-                            style: textStyle(
-                              context,
-                              size: 14,
-                              color: p.green,
-                              tabular: true,
-                            ),
-                          ),
-                        ),
-                        GroupRow(
-                          'Expenses',
-                          trailing: Text(
-                            '−${money(calc.expenses)}',
-                            style: textStyle(context, size: 14, tabular: true),
-                          ),
-                        ),
-                        GroupRow(
-                          'Transfers in',
-                          trailing: Text(
-                            '+${money(calc.incoming)}',
-                            style: textStyle(context, size: 14, tabular: true),
-                          ),
-                        ),
-                        GroupRow(
-                          'Transfers out',
-                          trailing: Text(
-                            '−${money(calc.outgoing)}',
-                            style: textStyle(context, size: 14, tabular: true),
-                          ),
-                          last: calc.adjustments == 0,
-                        ),
-                        if (calc.adjustments != 0)
-                          GroupRow(
-                            'Balance adjustments',
-                            trailing: Text(
-                              money(calc.adjustments),
-                              style: textStyle(
-                                context,
-                                size: 14,
-                                tabular: true,
                               ),
                             ),
-                            last: true,
-                          ),
-                      ],
-                    ),
+                            GroupRow(
+                              'Wallet settings',
+                              subtitle: wallet.archived
+                                  ? 'Archived · history is kept'
+                                  : 'Name, card design, icon and quick entry',
+                              icon: walletIcon(wallet.icon),
+                              onTap: () => pushPocket<void>(
+                                context,
+                                WalletEditorPage(
+                                  app: widget.app,
+                                  wallet: wallet,
+                                ),
+                              ),
+                            ),
+                            GroupRow(
+                              'Remove wallet',
+                              subtitle: widget.app.ledger.hasWalletHistory(wallet)
+                                  ? 'Archive and keep recorded history'
+                                  : 'Recoverable from Hidden wallets',
+                              icon: CupertinoIcons.minus_circle,
+                              onTap: widget.app.busy
+                                  ? null
+                                  : () async {
+                                      final ok = await confirmWalletRemoval(
+                                        context,
+                                        widget.app,
+                                        wallet,
+                                      );
+                                      if (mounted && !ok) {
+                                        setState(
+                                          () => error = widget.app.storageError,
+                                        );
+                                      }
+                                    },
+                            ),
+                            GroupRow(
+                              'Check balance',
+                              subtitle:
+                                  'Compare with the actual amount in this wallet',
+                              icon: CupertinoIcons.checkmark_circle,
+                              onTap: widget.app.busy
+                                  ? null
+                                  : () => pushPocket<void>(
+                                      context,
+                                      BalanceCheckPage(
+                                        app: widget.app,
+                                        wallet: wallet,
+                                      ),
+                                    ),
+                            ),
+                            GroupRow(
+                              'Opening balance',
+                              subtitle: 'Tap to change',
+                              trailing: Text(
+                                money(calc.opening),
+                                style: textStyle(
+                                  context,
+                                  size: 14,
+                                  tabular: true,
+                                ),
+                              ),
+                              onTap: widget.app.busy
+                                  ? null
+                                  : () => opening(wallet),
+                            ),
+                            GroupRow(
+                              'Income',
+                              trailing: Text(
+                                '+${money(calc.income)}',
+                                style: textStyle(
+                                  context,
+                                  size: 14,
+                                  color: p.green,
+                                  tabular: true,
+                                ),
+                              ),
+                            ),
+                            GroupRow(
+                              'Expenses',
+                              trailing: Text(
+                                '−${money(calc.expenses)}',
+                                style: textStyle(
+                                  context,
+                                  size: 14,
+                                  tabular: true,
+                                ),
+                              ),
+                            ),
+                            GroupRow(
+                              'Transfers in',
+                              trailing: Text(
+                                '+${money(calc.incoming)}',
+                                style: textStyle(
+                                  context,
+                                  size: 14,
+                                  tabular: true,
+                                ),
+                              ),
+                            ),
+                            GroupRow(
+                              'Transfers out',
+                              trailing: Text(
+                                '−${money(calc.outgoing)}',
+                                style: textStyle(
+                                  context,
+                                  size: 14,
+                                  tabular: true,
+                                ),
+                              ),
+                              last: calc.adjustments == 0,
+                            ),
+                            if (calc.adjustments != 0)
+                              GroupRow(
+                                'Balance adjustments',
+                                trailing: Text(
+                                  money(calc.adjustments),
+                                  style: textStyle(
+                                    context,
+                                    size: 14,
+                                    tabular: true,
+                                  ),
+                                ),
+                                last: true,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                   );
                 },
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 22),
             ],
             Surface(
               padding: EdgeInsets.zero,
@@ -3790,9 +4040,9 @@ class WideWidgetPreview extends StatelessWidget {
                                   Icon(
                                     categoryIcon(category.icon),
                                     size: 20,
-                                    color: categoryColor(
+                                    color: categoryDisplayColor(
                                       context,
-                                      category.icon,
+                                      category,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
@@ -3804,9 +4054,9 @@ class WideWidgetPreview extends StatelessWidget {
                                       context,
                                       size: largeType ? 9 : 11,
                                       weight: FontWeight.w700,
-                                      color: categoryColor(
+                                      color: categoryDisplayColor(
                                         context,
-                                        category.icon,
+                                        category,
                                       ),
                                     ),
                                   ),
@@ -4062,7 +4312,7 @@ class _SettingsPageState extends State<SettingsPage>
     }
   }
 
-  Future<void> restore() async {
+  Future<void> exportCsv() async {
     if (fileBusy) return;
     setState(() {
       fileBusy = true;
@@ -4072,23 +4322,16 @@ class _SettingsPageState extends State<SettingsPage>
       final bridge = widget.app.bridge;
       if (bridge == null) {
         throw const LedgerException(
-          'Backup restore is available in the Android app.',
+          'CSV export is available in the Android app.',
         );
       }
-      final text = await bridge.pickBackup();
-      if (text == null || !mounted) return;
-      final imported = Ledger.decode(text);
-      final preview = previewRestore(widget.app.ledger, imported);
-      final approved = await confirm(
-        context,
-        title: 'Restore this backup?',
-        message:
-            '${preview.added} entries to add. ${preview.skipped} already present.\n${preview.ledger.wallets.map((w) => '${w.label}: ${money(preview.ledger.calculate(w).balance)}').join(' · ')}\nImported allowance schedules are paused for review.\nChanged entries are never overwritten. A local recovery copy will be kept.',
-        action: 'Restore backup',
+      final success = await bridge.export(
+        widget.app.ledger.encodeCsv(),
+        'Ponpon-${dayKey(widget.app.clock())}.csv',
+        mimeType: 'text/csv',
       );
-      if (approved) {
-        await widget.app.restore(preview);
-        if (mounted) setState(() => error = widget.app.storageError);
+      if (success) {
+        widget.app.notifyFeedback('CSV exported');
       }
     } on LedgerException catch (e) {
       if (mounted) setState(() => error = e.message);
@@ -4096,9 +4339,23 @@ class _SettingsPageState extends State<SettingsPage>
       if (mounted) {
         setState(
           () => error =
-              'Could not read that file. Choose a valid Ponpon JSON backup.',
+              'Could not export CSV. Choose another location and try again.',
         );
       }
+    } finally {
+      if (mounted) setState(() => fileBusy = false);
+    }
+  }
+
+  Future<void> restore() async {
+    if (fileBusy) return;
+    setState(() {
+      fileBusy = true;
+      error = null;
+    });
+    try {
+      final result = await runBackupRestore(context, widget.app);
+      if (mounted) setState(() => error = result);
     } finally {
       if (mounted) setState(() => fileBusy = false);
     }
@@ -4134,15 +4391,21 @@ class _SettingsPageState extends State<SettingsPage>
                   GroupRow(
                     'Scheduled allowance',
                     subtitle: 'Background recording with app-opening catch-up',
-                    icon: CupertinoIcons.calendar,
+                    icon: CupertinoIcons.repeat,
                     onTap: () =>
                         pushPocket<void>(context, AllowancePage(app: app)),
                   ),
                   GroupRow(
                     'Upcoming bills',
                     subtitle: 'Due dates, reminders and recorded payments',
-                    icon: CupertinoIcons.calendar,
+                    icon: CupertinoIcons.calendar_today,
                     onTap: () => pushPocket<void>(context, BillsPage(app: app)),
+                  ),
+                  GroupRow(
+                    'Savings goals',
+                    subtitle: 'Virtual envelopes toward your targets',
+                    icon: CupertinoIcons.flag,
+                    onTap: () => pushPocket<void>(context, GoalsPage(app: app)),
                   ),
                   GroupRow(
                     'Categories',
@@ -4169,13 +4432,27 @@ class _SettingsPageState extends State<SettingsPage>
             const SizedBox(height: 12),
             Surface(
               padding: EdgeInsets.zero,
-              child: GroupRow(
-                'Visual style',
-                subtitle: visualStyleName(prefs.visualStyle),
-                icon: CupertinoIcons.paintbrush,
-                last: true,
-                onTap: () =>
-                    pushPocket<void>(context, VisualStylePage(app: app)),
+              child: Column(
+                children: [
+                  GroupRow(
+                    'Visual style',
+                    subtitle: visualStyleName(prefs.visualStyle),
+                    icon: CupertinoIcons.paintbrush,
+                    onTap: () =>
+                        pushPocket<void>(context, VisualStylePage(app: app)),
+                  ),
+                  GroupRow(
+                    key: const ValueKey('settings-setup-guide'),
+                    'Setup guide & tour',
+                    subtitle: 'Revisit theme picker, wallet setup & quick tips.',
+                    icon: CupertinoIcons.compass,
+                    last: true,
+                    onTap: () => pushPocket<void>(
+                      context,
+                      OnboardingPage(app: app, replay: true),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 12),
@@ -4189,10 +4466,11 @@ class _SettingsPageState extends State<SettingsPage>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text('Appearance', style: textStyle(context)),
-                        if (prefs.visualStyle == VisualStyle.midnight) ...[
+                        if (prefs.visualStyle == VisualStyle.midnight ||
+                            prefs.visualStyle == VisualStyle.graphite) ...[
                           const SizedBox(height: 8),
                           Text(
-                            'Midnight uses dark appearance. Your previous choice is kept.',
+                            '${visualStyleName(prefs.visualStyle)} uses dark appearance. Your previous choice is kept.',
                             style: textStyle(
                               context,
                               size: 13,
@@ -4205,11 +4483,13 @@ class _SettingsPageState extends State<SettingsPage>
                           width: double.infinity,
                           child: CupertinoSlidingSegmentedControl<String>(
                             groupValue:
-                                prefs.visualStyle == VisualStyle.midnight
+                                prefs.visualStyle == VisualStyle.midnight ||
+                                    prefs.visualStyle == VisualStyle.graphite
                                 ? 'dark'
                                 : prefs.theme,
                             disabledChildren:
-                                prefs.visualStyle == VisualStyle.midnight
+                                prefs.visualStyle == VisualStyle.midnight ||
+                                    prefs.visualStyle == VisualStyle.graphite
                                 ? {'system', 'light', 'dark'}
                                 : {},
                             onValueChanged: (value) {
@@ -4238,8 +4518,12 @@ class _SettingsPageState extends State<SettingsPage>
                       value: prefs.haptics,
                       onChanged: app.busy
                           ? null
-                          : (value) =>
-                                app.preferences(prefs.copy(haptics: value)),
+                          : (value) async {
+                              await app.preferences(
+                                prefs.copy(haptics: value),
+                              );
+                              unawaited(app.selectionHapticIfEnabled());
+                            },
                     ),
                   ),
                   GroupRow(
@@ -4250,9 +4534,12 @@ class _SettingsPageState extends State<SettingsPage>
                       value: prefs.reduceMotion,
                       onChanged: app.busy
                           ? null
-                          : (value) => app.preferences(
-                              prefs.copy(reduceMotion: value),
-                            ),
+                          : (value) {
+                              unawaited(app.selectionHapticIfEnabled());
+                              app.preferences(
+                                prefs.copy(reduceMotion: value),
+                              );
+                            },
                     ),
                   ),
                   GroupRow(
@@ -4263,9 +4550,12 @@ class _SettingsPageState extends State<SettingsPage>
                       value: prefs.privatePreview,
                       onChanged: app.busy
                           ? null
-                          : (value) => app.preferences(
-                              prefs.copy(privatePreview: value),
-                            ),
+                          : (value) {
+                              unawaited(app.selectionHapticIfEnabled());
+                              app.preferences(
+                                prefs.copy(privatePreview: value),
+                              );
+                            },
                     ),
                     last: true,
                   ),
@@ -4355,6 +4645,13 @@ class _SettingsPageState extends State<SettingsPage>
                         : 'Save a complete JSON copy wherever you choose.',
                     icon: CupertinoIcons.square_arrow_up,
                     onTap: fileBusy || app.busy ? null : export,
+                  ),
+                  GroupRow(
+                    key: const ValueKey('settings-export-csv'),
+                    'Export CSV',
+                    subtitle: 'Spreadsheet of all active entries.',
+                    icon: CupertinoIcons.doc_text,
+                    onTap: fileBusy || app.busy ? null : exportCsv,
                   ),
                   GroupRow(
                     'Restore backup',
@@ -4483,6 +4780,9 @@ class _CategoriesPageState extends State<CategoriesPage> {
           Category(
             id: newId(),
             name: name.trim(),
+            kind: newCategoryIsIncome == true
+                ? EntryKind.income
+                : EntryKind.expense,
             icon: newCategoryIsIncome == true ? 'income' : 'other',
           ),
     );
@@ -4533,6 +4833,38 @@ class _CategoriesPageState extends State<CategoriesPage> {
               if (icon != null) await widget.app.category(c.copy(icon: icon));
             },
             child: const Text('Change icon'),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final color = await showCupertinoModalPopup<Object?>(
+                context: context,
+                builder: (inner) => CupertinoActionSheet(
+                  title: const Text('Category color'),
+                  actions: [
+                    CupertinoActionSheetAction(
+                      onPressed: () => Navigator.pop(inner, ''),
+                      child: const Text('Default'),
+                    ),
+                    for (final c in walletColors)
+                      CupertinoActionSheetAction(
+                        onPressed: () => Navigator.pop(inner, c),
+                        child: Text(c[0].toUpperCase() + c.substring(1)),
+                      ),
+                  ],
+                  cancelButton: CupertinoActionSheetAction(
+                    onPressed: () => Navigator.pop(inner),
+                    child: const Text('Cancel'),
+                  ),
+                ),
+              );
+              if (color is String) {
+                await widget.app.category(
+                  c.copy(color: color.isEmpty ? null : color),
+                );
+              }
+            },
+            child: const Text('Change color'),
           ),
           CupertinoActionSheetAction(
             isDestructiveAction: !c.archived,
@@ -4598,8 +4930,15 @@ class _CategoriesPageState extends State<CategoriesPage> {
                       managedCategories[i].name,
                       subtitle: managedCategories[i].archived
                           ? 'Archived'
+                          : managedCategories[i].isIncome
+                          ? 'Income category'
                           : null,
                       icon: categoryIcon(managedCategories[i].icon),
+                      iconColor: categoryColor(
+                        context,
+                        managedCategories[i].icon,
+                        colorOverride: managedCategories[i].color,
+                      ),
                       trailing: Icon(
                         l.preferences.widgetCategories.contains(
                               managedCategories[i].id,

@@ -5,9 +5,9 @@ import 'package:flutter/cupertino.dart';
 import '../app_controller.dart';
 import '../domain/ledger.dart';
 import '../domain/transfer_preview.dart';
-import 'pixel_adventure.dart';
 import 'design.dart';
 import 'screens.dart' show DirectEntryButtonsPage, WalletsPage;
+import 'wallet_card.dart';
 
 class EntryPage extends StatefulWidget {
   const EntryPage({super.key, required this.controller});
@@ -33,22 +33,48 @@ class _EntryPageState extends State<EntryPage> {
 
   bool submitting = false;
   final selectedCategoryKey = GlobalKey();
+  String? pendingOp;
+  String pendingOperand = '';
 
-  Widget adventureFrame(
-    BuildContext context,
-    Palette palette, {
-    required Widget child,
-    Color? fillColor,
-    EdgeInsets padding = EdgeInsets.zero,
-    Key? key,
-  }) => palette.adventure
-      ? PixelFrame(
-          key: key,
-          fillColor: fillColor,
-          padding: padding,
-          child: child,
-        )
-      : child;
+  bool _evaluatePending({bool allowZero = true}) {
+    final op = pendingOp;
+    if (op == null) return true;
+    final lhs = draft.amount.isEmpty
+        ? 0
+        : parseMoney(draft.amount, allowZero: true);
+    final rhs = pendingOperand.isEmpty
+        ? 0
+        : parseMoney(pendingOperand, allowZero: true);
+    final result = op == '+' ? lhs + rhs : lhs - rhs;
+    if (result < 0 || result > maxCentavos) {
+      setState(() {
+        app.draftError = result < 0
+            ? 'Amount must be greater than zero.'
+            : 'Amount is too large.';
+      });
+      return false;
+    }
+    setState(() {
+      draft.amount = result == 0 ? (allowZero ? '' : '0') : moneyInput(result);
+      pendingOp = null;
+      pendingOperand = '';
+      app.draftError = null;
+    });
+    app.updateDraft();
+    return true;
+  }
+
+  void _quickAdd(int centavosToAdd) {
+    if (app.busy || submitting || app.draft == null) return;
+    if (!_evaluatePending()) return;
+    final current = draft.amount.isEmpty
+        ? 0
+        : parseMoney(draft.amount, allowZero: true);
+    final next = (current + centavosToAdd).clamp(0, maxCentavos);
+    change(() => draft.amount = moneyInput(next));
+    unawaited(app.selectionHapticIfEnabled());
+  }
+
   void showSelectedCategory() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final context = selectedCategoryKey.currentContext;
@@ -89,6 +115,56 @@ class _EntryPageState extends State<EntryPage> {
 
   void digit(String key) {
     if (app.busy || submitting || app.draft == null) return;
+    if (key == '+' || key == '−') {
+      if (pendingOp != null && pendingOperand.isNotEmpty) {
+        if (!_evaluatePending()) return;
+      }
+      change(() {
+        if (draft.amount.isEmpty) draft.amount = '0';
+        pendingOp = key;
+        app.draftError = null;
+      });
+      unawaited(app.selectionHapticIfEnabled());
+      return;
+    }
+    if (key == '=') {
+      if (pendingOp == null) return;
+      _evaluatePending();
+      unawaited(app.selectionHapticIfEnabled());
+      return;
+    }
+    if (pendingOp != null) {
+      if (key == '⌫' && pendingOperand.isEmpty) {
+        change(() {
+          pendingOp = null;
+          app.draftError = null;
+        });
+        unawaited(app.hapticIfEnabled());
+        return;
+      }
+      final parts = pendingOperand.split('.');
+      final canAppendDigit =
+          key.length == 1 &&
+          '0123456789'.contains(key) &&
+          !(parts.length == 2 && parts[1].length >= 2 ||
+              parts.length == 1 && parts[0].length >= 9);
+      final nextOperand = switch (key) {
+        '⌫' => pendingOperand.substring(0, pendingOperand.length - 1),
+        '.' => pendingOperand.contains('.')
+            ? null
+            : '${pendingOperand.isEmpty ? '0' : pendingOperand}.',
+        _ when canAppendDigit =>
+          pendingOperand == '0' ? key : '$pendingOperand$key',
+        _ => null,
+      };
+      if (nextOperand == null) return;
+      setState(() {
+        pendingOperand = nextOperand;
+        app.draftError = null;
+      });
+      unawaited(app.hapticIfEnabled());
+      return;
+    }
     final amount = draft.amount;
     final parts = amount.split('.');
     final canAppendDigit =
@@ -109,6 +185,7 @@ class _EntryPageState extends State<EntryPage> {
 
   Future<void> save(Wallet wallet) async {
     if (submitting || app.busy) return;
+    if (pendingOp != null && !_evaluatePending(allowZero: false)) return;
     setState(() => submitting = true);
     final result = await app.saveDraft(wallet);
     if (!mounted) return;
@@ -122,11 +199,12 @@ class _EntryPageState extends State<EntryPage> {
   Future<void> chooseDate() async {
     var date = localDay(draft.date);
     final now = app.clock();
+    final yesterday = DateTime(now.year, now.month, now.day - 1);
     await showPocketSheet<void>(
       context: context,
       builder: (ctx) => SheetFrame(
         title: 'Entry date',
-        height: 350,
+        height: 390,
         action: Press(
           onPressed: () {
             change(() => draft.date = dayKey(date));
@@ -141,12 +219,67 @@ class _EntryPageState extends State<EntryPage> {
             ),
           ),
         ),
-        child: CupertinoDatePicker(
-          mode: CupertinoDatePickerMode.date,
-          initialDateTime: date.isAfter(now) ? now : date,
-          minimumDate: DateTime(1900),
-          maximumDate: DateTime(now.year, now.month, now.day, 23, 59),
-          onDateTimeChanged: (value) => date = value,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Press(
+                      key: const ValueKey('entry-date-today'),
+                      color: Palette.of(ctx).tint,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      onPressed: () {
+                        change(() => draft.date = dayKey(now));
+                        Navigator.pop(ctx);
+                      },
+                      child: Text(
+                        'Today',
+                        style: textStyle(
+                          ctx,
+                          size: 14,
+                          weight: FontWeight.w600,
+                          color: Palette.of(ctx).accent,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Press(
+                      key: const ValueKey('entry-date-yesterday'),
+                      color: Palette.of(ctx).surface,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      onPressed: () {
+                        change(() => draft.date = dayKey(yesterday));
+                        Navigator.pop(ctx);
+                      },
+                      child: Text(
+                        'Yesterday',
+                        style: textStyle(
+                          ctx,
+                          size: 14,
+                          weight: FontWeight.w600,
+                          color: Palette.of(ctx).accent,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: CupertinoDatePicker(
+                mode: CupertinoDatePickerMode.date,
+                initialDateTime: date.isAfter(now) ? now : date,
+                minimumDate: DateTime(1900),
+                maximumDate: DateTime(now.year, now.month, now.day, 23, 59),
+                onDateTimeChanged: (value) => date = value,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -209,6 +342,7 @@ class _EntryPageState extends State<EntryPage> {
                         return GroupRow(
                           c.name,
                           icon: categoryIcon(c.icon),
+                          iconColor: categoryDisplayColor(ctx, c),
                           last: i == categories.length - 1,
                           selected: c.id == draft.categoryId,
                           onTap: () => Navigator.pop(ctx, c.id),
@@ -259,10 +393,6 @@ class _EntryPageState extends State<EntryPage> {
         );
       }
       final p = Palette.of(context);
-      final adventureHud = p.dark ? p.canvas : p.ink;
-      final adventureHudText = p.dark ? p.ink : p.surface;
-      final adventurePaper = p.dark ? p.ink : p.surface;
-      final adventurePaperInk = p.dark ? p.canvas : p.ink;
       final isTransfer = draft.kind == EntryKind.transfer;
       final transferPreview = isTransfer
           ? previewTransfer(
@@ -279,19 +409,13 @@ class _EntryPageState extends State<EntryPage> {
                 .where((wallet) => wallet == draft.preferredWallet)
                 .firstOrNull
           : null;
-      final quickCategories = categories
-          .take(draft.kind == EntryKind.income ? 5 : 4)
-          .toList();
+      final quickCategories = categories;
       final chosen = categories
           .where((c) => c.id == draft.categoryId)
           .firstOrNull;
-      if (chosen != null && !quickCategories.any((c) => c.id == chosen.id)) {
-        if (quickCategories.length == 4) quickCategories.removeLast();
-        quickCategories.add(chosen);
-      }
       final isToday = draft.date == dayKey(app.clock().toLocal());
       return CupertinoPageScaffold(
-        backgroundColor: p.adventure ? p.canvas : p.background,
+        backgroundColor: p.background,
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -310,120 +434,118 @@ class _EntryPageState extends State<EntryPage> {
                   final compactKeypad =
                       small ||
                       isTransfer ||
-                      p.adventure ||
                       app.ledger.quickWallets.length == 4;
                   final landscape =
                       constraints.maxHeight < 480 &&
                       constraints.maxWidth >= 620;
                   final content = Column(
                     children: [
-                      adventureFrame(
-                        context,
-                        p,
-                        fillColor: adventureHud,
-                        padding: const EdgeInsets.symmetric(horizontal: 5),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 0, 16, 0),
-                          child: Row(
-                            children: [
-                              Press(
-                                onPressed: submitting
-                                    ? null
-                                    : () => Navigator.pop(context),
-                                label: 'Close entry, keep unfinished amount',
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 12,
-                                ),
-                                child: Icon(
-                                  CupertinoIcons.xmark_circle_fill,
-                                  color: p.adventure
-                                      ? p.pixelGold
-                                      : p.secondary,
-                                  size: 27,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 0, 16, 0),
+                        child: Row(
+                          children: [
+                            Press(
+                              onPressed: submitting
+                                  ? null
+                                  : () => Navigator.pop(context),
+                              label: 'Close entry, keep unfinished amount',
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              child: Icon(
+                                CupertinoIcons.xmark_circle_fill,
+                                color: p.secondary,
+                                size: 27,
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                draft.editingId == null
+                                    ? 'New entry'
+                                    : 'Edit entry',
+                                textAlign: TextAlign.center,
+                                style: textStyle(
+                                  context,
+                                  size: 17,
+                                  weight: FontWeight.w600,
                                 ),
                               ),
-                              Expanded(
-                                child: Text(
-                                  draft.editingId == null
-                                      ? 'New entry'
-                                      : 'Edit entry',
-                                  textAlign: TextAlign.center,
-                                  style: textStyle(
-                                    context,
-                                    size: 17,
-                                    weight: FontWeight.w600,
-                                    color: p.adventure
-                                        ? adventureHudText
-                                        : null,
+                            ),
+                            Press(
+                              label: draft.note.isEmpty
+                                  ? 'Add a note'
+                                  : 'Edit note',
+                              onPressed: app.busy ? null : note,
+                              padding: const EdgeInsets.all(12),
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Icon(
+                                    CupertinoIcons.pencil,
+                                    size: 21,
+                                    color: p.accent,
                                   ),
-                                ),
+                                  if (draft.note.trim().isNotEmpty)
+                                    Positioned(
+                                      right: -2,
+                                      top: -2,
+                                      child: Container(
+                                        key: const ValueKey('entry-note-badge'),
+                                        width: 8,
+                                        height: 8,
+                                        decoration: BoxDecoration(
+                                          color: p.accent,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
-                              Press(
-                                label: draft.note.isEmpty
-                                    ? 'Add a note'
-                                    : 'Edit note',
-                                onPressed: app.busy ? null : note,
-                                padding: const EdgeInsets.all(12),
-                                child: Icon(
-                                  CupertinoIcons.pencil,
-                                  size: 21,
-                                  color: p.adventure ? p.pixelGold : p.accent,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
-                        child: adventureFrame(
-                          context,
-                          p,
-                          fillColor: adventureHud,
-                          padding: const EdgeInsets.all(4),
-                          key: const ValueKey('adventure-entry-kind-panel'),
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: CupertinoSlidingSegmentedControl<EntryKind>(
-                              proportionalWidth: true,
-                              groupValue: draft.kind,
-                              backgroundColor: p.adventure
-                                  ? adventureHud
-                                  : p.line.withValues(alpha: .55),
-                              thumbColor: p.adventure ? p.pixelGold : p.surface,
-                              padding: const EdgeInsets.all(4),
-                              onValueChanged: (value) {
-                                if (!submitting && !app.busy && value != null) {
-                                  change(() {
-                                    app.changeDraftKind(value);
-                                  });
-                                }
-                              },
-                              disabledChildren:
-                                  app.ledger
-                                          .entry(draft.editingId ?? '')
-                                          ?.billId !=
-                                      null
-                                  ? {EntryKind.income, EntryKind.transfer}
-                                  : const {},
-                              children: {
-                                for (final kind in EntryKind.values)
-                                  kind: SegmentLabel(
-                                    switch (kind) {
-                                      EntryKind.expense => 'Expense',
-                                      EntryKind.income => 'Income',
-                                      EntryKind.transfer => 'Transfer',
-                                    },
-                                    key: ValueKey('entry-kind-${kind.name}'),
-                                    color: p.adventure
-                                        ? draft.kind == kind
-                                              ? adventurePaperInk
-                                              : adventureHudText
-                                        : null,
-                                  ),
-                              },
-                            ),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: CupertinoSlidingSegmentedControl<EntryKind>(
+                            proportionalWidth: true,
+                            groupValue: draft.kind,
+                            backgroundColor: p.premium
+                                ? p.tint
+                                : p.line.withValues(alpha: .55),
+                            thumbColor: p.surface,
+                            padding: const EdgeInsets.all(4),
+                            onValueChanged: (value) {
+                              if (!submitting && !app.busy && value != null) {
+                                unawaited(app.selectionHapticIfEnabled());
+                                change(() {
+                                  pendingOp = null;
+                                  pendingOperand = '';
+                                  app.changeDraftKind(value);
+                                });
+                              }
+                            },
+                            disabledChildren:
+                                app.ledger
+                                        .entry(draft.editingId ?? '')
+                                        ?.billId !=
+                                    null
+                                ? {EntryKind.income, EntryKind.transfer}
+                                : const {},
+                            children: {
+                              for (final kind in EntryKind.values)
+                                kind: SegmentLabel(
+                                  switch (kind) {
+                                    EntryKind.expense => 'Expense',
+                                    EntryKind.income => 'Income',
+                                    EntryKind.transfer => 'Transfer',
+                                  },
+                                  key: ValueKey('entry-kind-${kind.name}'),
+                                ),
+                            },
                           ),
                         ),
                       ),
@@ -431,7 +553,64 @@ class _EntryPageState extends State<EntryPage> {
                         fit: isTransfer ? FlexFit.loose : FlexFit.tight,
                         child: LayoutBuilder(
                           builder: (context, amountBounds) {
-                            final amountPanel = SingleChildScrollView(
+                            final mathButtons = <Widget>[
+                              for (final (keyId, opLabel) in const [
+                                ('key-math-plus', '+'),
+                                ('key-math-minus', '−'),
+                              ])
+                                Press(
+                                  key: ValueKey(keyId),
+                                  label: opLabel == '+'
+                                      ? 'Add amount'
+                                      : 'Subtract amount',
+                                  color: pendingOp == opLabel
+                                      ? p.accent
+                                      : p.tint,
+                                  radius: 14,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: small ? 10 : 12,
+                                    vertical: small ? 4 : 5,
+                                  ),
+                                  onPressed: submitting || app.busy
+                                      ? null
+                                      : () => digit(opLabel),
+                                  child: Text(
+                                    opLabel,
+                                    style: textStyle(
+                                      context,
+                                      size: small ? 13 : 14,
+                                      weight: FontWeight.w700,
+                                      color: pendingOp == opLabel
+                                          ? p.onAccent
+                                          : p.accent,
+                                    ),
+                                  ),
+                                ),
+                              if (pendingOp != null)
+                                Press(
+                                  key: const ValueKey('key-math-equals'),
+                                  label: 'Evaluate amount',
+                                  color: p.accent,
+                                  radius: 14,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: small ? 10 : 12,
+                                    vertical: small ? 4 : 5,
+                                  ),
+                                  onPressed: submitting || app.busy
+                                      ? null
+                                      : () => digit('='),
+                                  child: Text(
+                                    '=',
+                                    style: textStyle(
+                                      context,
+                                      size: small ? 13 : 14,
+                                      weight: FontWeight.w700,
+                                      color: p.onAccent,
+                                    ),
+                                  ),
+                                ),
+                            ];
+                            return SingleChildScrollView(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 24,
                               ),
@@ -458,7 +637,7 @@ class _EntryPageState extends State<EntryPage> {
                                                     .clamp(24.0, 58.0)
                                               : isTransfer
                                               ? 58
-                                              : 96,
+                                              : 84,
                                           child: Row(
                                             mainAxisAlignment:
                                                 MainAxisAlignment.center,
@@ -472,8 +651,8 @@ class _EntryPageState extends State<EntryPage> {
                                                     context,
                                                     size: 29,
                                                     weight: FontWeight.w500,
-                                                    color: p.adventure
-                                                        ? p.pixelGold
+                                                    color: p.premium
+                                                        ? p.accent
                                                         : p.secondary,
                                                   ),
                                                 ),
@@ -483,7 +662,9 @@ class _EntryPageState extends State<EntryPage> {
                                                 child: FittedBox(
                                                   fit: BoxFit.scaleDown,
                                                   child: Text(
-                                                    draft.amount.isEmpty
+                                                    pendingOp != null
+                                                        ? '${draft.amount.isEmpty ? '0' : draft.amount} $pendingOp $pendingOperand'
+                                                        : draft.amount.isEmpty
                                                         ? '0'
                                                         : draft.amount,
                                                     key: const ValueKey(
@@ -499,9 +680,6 @@ class _EntryPageState extends State<EntryPage> {
                                                           ? 54
                                                           : 72,
                                                       weight: FontWeight.w500,
-                                                      color: p.adventure
-                                                          ? adventureHudText
-                                                          : null,
                                                       tabular: true,
                                                     ),
                                                   ),
@@ -512,73 +690,144 @@ class _EntryPageState extends State<EntryPage> {
                                         ),
                                       ),
                                     ),
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Press(
-                                          key: const ValueKey('entry-date'),
-                                          onPressed: app.busy
-                                              ? null
-                                              : chooseDate,
-                                          padding: EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: isTransfer ? 4 : 10,
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Press(
+                                            key: const ValueKey('entry-date'),
+                                            onPressed: app.busy
+                                                ? null
+                                                : chooseDate,
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal: small ? 10 : 14,
+                                              vertical: isTransfer ? 4 : 10,
+                                            ),
+                                            label:
+                                                'Edit date, ${shortDate(draft.date)}',
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  CupertinoIcons.calendar,
+                                                  size: 16,
+                                                  color: p.secondary,
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  '${isToday ? 'Today, ' : ''}${shortDate(draft.date)}',
+                                                  style: textStyle(
+                                                    context,
+                                                    size: 13,
+                                                    color: p.secondary,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Icon(
+                                                  CupertinoIcons.chevron_down,
+                                                  size: 11,
+                                                  color: p.secondary,
+                                                ),
+                                              ],
+                                            ),
                                           ),
-                                          label:
-                                              'Edit date, ${shortDate(draft.date)}',
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                CupertinoIcons.calendar,
-                                                size: 16,
-                                                color: p.adventure
-                                                    ? p.pixelGold
-                                                    : p.secondary,
+                                          if (small &&
+                                              !isTransfer &&
+                                              !landscape) ...[
+                                            const SizedBox(width: 4),
+                                            for (final b in mathButtons) ...[
+                                              b,
+                                              const SizedBox(width: 4),
+                                            ],
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                    AnimatedSwitcher(
+                                      duration: Duration(
+                                        milliseconds: MotionScope.of(context)
+                                            ? 0
+                                            : 170,
+                                      ),
+                                      switchInCurve: Curves.easeOutCubic,
+                                      switchOutCurve: Curves.easeOutCubic,
+                                      child: transferPreview == null
+                                          ? const SizedBox.shrink()
+                                          : Padding(
+                                              key: const ValueKey(
+                                                'transfer-balances-panel',
                                               ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                '${isToday ? 'Today, ' : ''}${shortDate(draft.date)}',
-                                                style: textStyle(
-                                                  context,
-                                                  size: 13,
-                                                  color: p.adventure
-                                                      ? adventureHudText
-                                                      : p.secondary,
+                                              padding: const EdgeInsets.only(
+                                                top: 1,
+                                              ),
+                                              child: _TransferBalances(
+                                                preview: transferPreview,
+                                                disabled:
+                                                    submitting || app.busy,
+                                                onChooseSource: () =>
+                                                    chooseTransferWallet(
+                                                      source: true,
+                                                    ),
+                                                onChooseDestination: () =>
+                                                    chooseTransferWallet(
+                                                      source: false,
+                                                    ),
+                                                onReverse: reverseTransfer,
+                                                onTransferAll: () => change(() {
+                                                  draft.amount = moneyInput(
+                                                    transferPreview
+                                                        .transferAllCentavos,
+                                                  );
+                                                }),
+                                              ),
+                                            ),
+                                    ),
+                                    if (!isTransfer && !landscape && !small) ...[
+                                      const SizedBox(height: 2),
+                                      Wrap(
+                                        alignment: WrapAlignment.center,
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        children: [
+                                          ...mathButtons,
+                                          for (final (cents, label) in const [
+                                            (5000, '+50'),
+                                            (10000, '+100'),
+                                            (50000, '+500'),
+                                          ])
+                                              Press(
+                                                key: ValueKey(
+                                                  'quick-add-${cents ~/ 100}',
+                                                ),
+                                                label: 'Add $label pesos',
+                                                color: p.surface,
+                                                radius: 14,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 5,
+                                                    ),
+                                                onPressed:
+                                                    submitting || app.busy
+                                                    ? null
+                                                    : () => _quickAdd(cents),
+                                                child: Text(
+                                                  label,
+                                                  style: textStyle(
+                                                    context,
+                                                    size: 12,
+                                                    weight: FontWeight.w600,
+                                                    tabular: true,
+                                                    color: p.secondary,
+                                                  ),
                                                 ),
                                               ),
-                                              const SizedBox(width: 6),
-                                              Icon(
-                                                CupertinoIcons.chevron_down,
-                                                size: 11,
-                                                color: p.adventure
-                                                    ? p.pixelGold
-                                                    : p.secondary,
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    if (transferPreview != null) ...[
-                                      const SizedBox(height: 1),
-                                      _TransferBalances(
-                                        preview: transferPreview,
-                                        disabled: submitting || app.busy,
-                                        onChooseSource: () =>
-                                            chooseTransferWallet(source: true),
-                                        onChooseDestination: () =>
-                                            chooseTransferWallet(source: false),
-                                        onReverse: reverseTransfer,
-                                        onTransferAll: () => change(() {
-                                          draft.amount = moneyInput(
-                                            transferPreview.transferAllCentavos,
-                                          );
-                                        }),
+                                        ],
                                       ),
                                     ],
-                                    const SizedBox(height: 2),
+                                    if (!small) const SizedBox(height: 2),
                                     if (!small && !isTransfer)
                                       Press(
                                         onPressed: app.busy ? null : note,
@@ -592,9 +841,7 @@ class _EntryPageState extends State<EntryPage> {
                                           children: [
                                             Icon(
                                               CupertinoIcons.pencil,
-                                              color: p.adventure
-                                                  ? p.pixelGold
-                                                  : p.secondary,
+                                              color: p.secondary,
                                               size: 16,
                                             ),
                                             const SizedBox(width: 8),
@@ -608,9 +855,7 @@ class _EntryPageState extends State<EntryPage> {
                                                 style: textStyle(
                                                   context,
                                                   size: 13,
-                                                  color: p.adventure
-                                                      ? adventureHudText
-                                                      : p.secondary,
+                                                  color: p.secondary,
                                                 ),
                                               ),
                                             ),
@@ -632,9 +877,7 @@ class _EntryPageState extends State<EntryPage> {
                                           style: textStyle(
                                             context,
                                             size: 14,
-                                            color: p.adventure
-                                                ? p.pixelGold
-                                                : p.secondary,
+                                            color: p.secondary,
                                           ),
                                         ),
                                       ),
@@ -642,17 +885,6 @@ class _EntryPageState extends State<EntryPage> {
                                   ],
                                 ),
                               ),
-                            );
-                            return adventureFrame(
-                              context,
-                              p,
-                              fillColor: adventureHud,
-                              key: const ValueKey('adventure-entry-amount-hud'),
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 4,
-                                horizontal: 4,
-                              ),
-                              child: amountPanel,
                             );
                           },
                         ),
@@ -662,179 +894,125 @@ class _EntryPageState extends State<EntryPage> {
                           horizontal: 24,
                           vertical: 4,
                         ),
-                        child: isTransfer
-                            ? const SizedBox.shrink()
-                            : adventureFrame(
-                                context,
-                                p,
-                                fillColor: adventureHud,
-                                padding: const EdgeInsets.all(7),
-                                key: const ValueKey(
-                                  'adventure-entry-category-panel',
-                                ),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
+                        child: AnimatedSwitcher(
+                          duration: Duration(
+                            milliseconds: MotionScope.of(context) ? 0 : 170,
+                          ),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeOutCubic,
+                          child: isTransfer
+                              ? const SizedBox.shrink(
+                                  key: ValueKey('category-strip-empty'),
+                                )
+                              : Row(
+                                  key: ValueKey(
+                                    'category-strip-${draft.kind.name}',
+                                  ),
                                   children: [
-                                    if (p.adventure)
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: 4,
-                                          left: 3,
-                                        ),
-                                        child: Text(
-                                          'QUICK CATEGORIES · INVENTORY',
-                                          style: textStyle(
-                                            context,
-                                            size: 11,
-                                            weight: FontWeight.w900,
-                                            color: p.pixelGold,
-                                          ),
-                                        ),
-                                      ),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Container(
-                                            decoration: p.adventure
-                                                ? const BoxDecoration()
-                                                : null,
-                                            padding: p.adventure
-                                                ? const EdgeInsets.symmetric(
-                                                    horizontal: 3,
-                                                  )
-                                                : EdgeInsets.zero,
-                                            child: SingleChildScrollView(
-                                              scrollDirection: Axis.horizontal,
-                                              child: Row(
-                                                children: quickCategories
-                                                    .map(
-                                                      (c) => Padding(
-                                                        padding:
-                                                            const EdgeInsets.only(
-                                                              right: 8,
-                                                            ),
-                                                        child: Press(
-                                                          key:
-                                                              c.id ==
-                                                                  draft
-                                                                      .categoryId
-                                                              ? selectedCategoryKey
-                                                              : null,
-                                                          onPressed: app.busy
-                                                              ? null
-                                                              : () => change(() {
-                                                                  draft.categoryId =
-                                                                      c.id;
-                                                                  if (draft
-                                                                      .repeatEntry) {
-                                                                    draft.repeatCategoryExplicit =
-                                                                        true;
-                                                                  }
-                                                                }),
-                                                          color: p.adventure
-                                                              ? c.id ==
-                                                                        draft
-                                                                            .categoryId
-                                                                    ? p.pixelGold
-                                                                    : adventurePaper
-                                                              : c.id ==
-                                                                    draft
-                                                                        .categoryId
-                                                              ? categoryColor(
-                                                                  context,
-                                                                  c.icon,
-                                                                ).withValues(
-                                                                  alpha: .14,
-                                                                )
-                                                              : adventurePaper,
-                                                          label:
-                                                              '${c.name} category${c.id == draft.categoryId ? ', selected' : ''}',
-                                                          padding:
-                                                              const EdgeInsets.symmetric(
-                                                                horizontal: 12,
-                                                                vertical: 12,
-                                                              ),
-                                                          radius: p.adventure
-                                                              ? 2
-                                                              : p.controlCorner(
-                                                                  14,
-                                                                ),
-                                                          raised:
-                                                              p.adventure &&
-                                                              c.id ==
-                                                                  draft
-                                                                      .categoryId,
-                                                          outlined: p.adventure,
-                                                          child: Row(
-                                                            mainAxisSize:
-                                                                MainAxisSize
-                                                                    .min,
-                                                            children: [
-                                                              Icon(
-                                                                categoryIcon(
-                                                                  c.icon,
-                                                                ),
-                                                                size: 18,
-                                                                color:
-                                                                    p.adventure
-                                                                    ? adventurePaperInk
-                                                                    : categoryColor(
-                                                                        context,
-                                                                        c.icon,
-                                                                      ),
-                                                              ),
-                                                              const SizedBox(
-                                                                width: 6,
-                                                              ),
-                                                              Text(
-                                                                c.name,
-                                                                style: textStyle(
-                                                                  context,
-                                                                  size: 13,
-                                                                  weight:
-                                                                      FontWeight
-                                                                          .w600,
-                                                                  color:
-                                                                      p.adventure
-                                                                      ? adventurePaperInk
-                                                                      : categoryColor(
-                                                                          context,
-                                                                          c.icon,
-                                                                        ),
-                                                                ),
-                                                              ),
-                                                            ],
-                                                          ),
+                                    Expanded(
+                                      child: SingleChildScrollView(
+                                        scrollDirection: Axis.horizontal,
+                                        child: Row(
+                                          children: quickCategories
+                                              .map(
+                                                (c) => Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        right: 8,
+                                                      ),
+                                                  child: Press(
+                                                    key:
+                                                        c.id == draft.categoryId
+                                                        ? selectedCategoryKey
+                                                        : null,
+                                                    onPressed: app.busy
+                                                        ? null
+                                                        : () {
+                                                            unawaited(
+                                                              app.selectionHapticIfEnabled(),
+                                                            );
+                                                            change(() {
+                                                              draft.categoryId =
+                                                                  c.id;
+                                                              if (draft
+                                                                  .repeatEntry) {
+                                                                draft.repeatCategoryExplicit =
+                                                                    true;
+                                                              }
+                                                            });
+                                                          },
+                                                  color:
+                                                      c.id == draft.categoryId
+                                                      ? categoryColor(
+                                                          context,
+                                                          c.icon,
+                                                          colorOverride:
+                                                              c.color,
+                                                        ).withValues(alpha: .14)
+                                                      : p.surface,
+                                                  label:
+                                                      '${c.name} category${c.id == draft.categoryId ? ', selected' : ''}',
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 12,
+                                                        vertical: 12,
+                                                      ),
+                                                  radius: p.premium
+                                                      ? 20
+                                                      : p.controlCorner(14),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Icon(
+                                                        categoryIcon(c.icon),
+                                                        size: 18,
+                                                        color: categoryColor(
+                                                          context,
+                                                          c.icon,
+                                                          colorOverride:
+                                                              c.color,
                                                         ),
                                                       ),
-                                                    )
-                                                    .toList(),
+                                                      const SizedBox(width: 6),
+                                                      Text(
+                                                        c.name,
+                                                        style: textStyle(
+                                                          context,
+                                                          size: 13,
+                                                          weight:
+                                                              FontWeight.w600,
+                                                          color:
+                                                              categoryDisplayColor(
+                                                                context,
+                                                                c,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
                                               ),
-                                            ),
-                                          ),
-                                        ),
-                                        Press(
-                                          label: 'All categories',
-                                          onPressed: app.busy
-                                              ? null
-                                              : chooseCategory,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 12,
-                                          ),
-                                          child: Icon(
-                                            CupertinoIcons.ellipsis,
-                                            color: p.adventure
-                                                ? p.pixelGold
-                                                : p.accent,
-                                          ),
-                                        ),
-                                      ],
+                                            )
+                                            .toList(),
+                                      ),
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                  Press(
+                                    label: 'All categories',
+                                    onPressed: app.busy ? null : chooseCategory,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 12,
+                                    ),
+                                    child: Icon(
+                                      CupertinoIcons.ellipsis,
+                                      color: p.accent,
+                                    ),
+                                  ),
+                                ],
                               ),
+                        ),
                       ),
                       Padding(
                         padding: EdgeInsets.fromLTRB(
@@ -843,131 +1021,79 @@ class _EntryPageState extends State<EntryPage> {
                           24,
                           compactKeypad ? 6 : 8,
                         ),
-                        child: adventureFrame(
-                          context,
-                          p,
-                          fillColor: adventureHud,
-                          padding: const EdgeInsets.all(6),
-                          key: const ValueKey('adventure-entry-keypad-panel'),
-                          child: Column(
-                            children: [
-                              if (p.adventure)
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    5,
-                                    1,
-                                    5,
-                                    3,
-                                  ),
-                                  child: Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      'AMOUNT · TOUCH KEYPAD',
-                                      style: textStyle(
-                                        context,
-                                        size: 10,
-                                        weight: FontWeight.w900,
-                                        color: p.pixelGold,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              for (final row in const [
-                                ['1', '2', '3'],
-                                ['4', '5', '6'],
-                                ['7', '8', '9'],
-                                ['.', '0', '⌫'],
-                              ])
-                                Row(
-                                  children: row
-                                      .map(
-                                        (key) => Expanded(
-                                          child: Padding(
-                                            padding: EdgeInsets.all(
-                                              compactKeypad ? 3 : 4,
+                        child: Column(
+                          children: [
+                            for (final row in const [
+                              ['1', '2', '3'],
+                              ['4', '5', '6'],
+                              ['7', '8', '9'],
+                              ['.', '0', '⌫'],
+                            ])
+                              Row(
+                                children: row
+                                    .map(
+                                      (key) => Expanded(
+                                        child: Padding(
+                                          padding: EdgeInsets.all(
+                                            compactKeypad ? 3 : 4,
+                                          ),
+                                          child: Press(
+                                            key: ValueKey('key-$key'),
+                                            onPressed: submitting || app.busy
+                                                ? null
+                                                : () => digit(key),
+                                            padding: EdgeInsets.symmetric(
+                                              vertical: compactKeypad ? 0 : 12,
                                             ),
-                                            child: Press(
-                                              key: ValueKey('key-$key'),
-                                              onPressed: submitting || app.busy
-                                                  ? null
-                                                  : () => digit(key),
-                                              padding: EdgeInsets.symmetric(
-                                                vertical: compactKeypad
-                                                    ? 0
-                                                    : 12,
-                                              ),
-                                              radius: p.adventure
-                                                  ? 2
-                                                  : p.style ==
-                                                        VisualStyle.original
-                                                  ? 18
-                                                  : p.controlRadius,
-                                              color: p.adventure && key == '⌫'
-                                                  ? p.pixelGold
-                                                  : adventurePaper,
-                                              raised: p.adventure,
-                                              outlined: p.adventure,
-                                              label: key == '⌫'
-                                                  ? 'Delete last digit'
-                                                  : key == '.'
-                                                  ? 'Decimal point'
-                                                  : 'Digit $key',
-                                              child: key == '⌫'
-                                                  ? Icon(
-                                                      CupertinoIcons
-                                                          .delete_left,
-                                                      size: 24,
-                                                      color: adventurePaperInk,
-                                                    )
-                                                  : Text(
-                                                      key,
-                                                      style: textStyle(
-                                                        context,
-                                                        size: compactKeypad
-                                                            ? 24
-                                                            : 30,
-                                                        weight: FontWeight.w400,
-                                                        color: p.adventure
-                                                            ? adventurePaperInk
-                                                            : null,
-                                                        tabular: true,
-                                                      ),
+                                            radius: p.premium
+                                                ? 22
+                                                : p.style ==
+                                                      VisualStyle.original
+                                                ? 18
+                                                : p.controlRadius,
+                                            color: p.premium && key == '⌫'
+                                                ? p.tint
+                                                : p.surface,
+                                            label: key == '⌫'
+                                                ? 'Delete last digit'
+                                                : key == '.'
+                                                ? 'Decimal point'
+                                                : 'Digit $key',
+                                            child: key == '⌫'
+                                                ? Icon(
+                                                    CupertinoIcons.delete_left,
+                                                    size: 24,
+                                                    color: p.premium
+                                                        ? p.accent
+                                                        : p.ink,
+                                                  )
+                                                : Text(
+                                                    key,
+                                                    style: textStyle(
+                                                      context,
+                                                      size: compactKeypad
+                                                          ? 24
+                                                          : 30,
+                                                      weight: p.premium
+                                                          ? FontWeight.w500
+                                                          : FontWeight.w400,
+                                                      tabular: true,
                                                     ),
-                                            ),
+                                                  ),
                                           ),
                                         ),
-                                      )
-                                      .toList(),
-                                ),
-                            ],
-                          ),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                          ],
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+                        padding: EdgeInsets.fromLTRB(24, 0, 24, small ? 6 : 12),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (p.adventure)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 4),
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    isTransfer
-                                        ? 'CHOOSE TRANSFER WALLETS'
-                                        : draft.repeatEntry
-                                        ? 'CHOOSE A WALLET FOR THIS ENTRY'
-                                        : 'SAVE TO WALLET',
-                                    style: textStyle(
-                                      context,
-                                      size: 10,
-                                      weight: FontWeight.w900,
-                                      color: p.pixelGold,
-                                    ),
-                                  ),
-                                ),
-                              ),
                             if (isTransfer && selectableWallets.length < 2)
                               PrimaryButton(
                                 'Add or restore wallets',
@@ -1099,9 +1225,7 @@ class _EntryPageState extends State<EntryPage> {
                             ? 1120.0
                             : 950.0
                       : enlarged
-                      ? p.adventure
-                            ? 780.0
-                            : 700.0
+                      ? 700.0
                       : 680.0;
                   final needsScroll =
                       transferScroll ||
@@ -1147,21 +1271,23 @@ class _SaveWallet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    final foreground = p.adventure && p.dark
-        ? p.canvas
+    final preset = p.premium
+        ? walletCardPreset(resolveWalletCardStyle(wallet))
+        : null;
+    final foreground = preset != null
+        ? preset.foreground
         : p.dark
         ? p.background
         : const Color(0xFFFFFFFF);
-    final action = Press(
+    return Press(
       key: ValueKey('save-${wallet.name}'),
       label: '${entryAction(kind)} ${wallet.label}',
-      color: walletColor(context, wallet),
+      color: preset != null ? preset.gradient[1] : walletColor(context, wallet),
       onPressed: onPressed,
-      raised: p.adventure,
-      radius: p.adventure ? 2 : null,
+      radius: p.premium ? 18 : null,
       padding: EdgeInsets.symmetric(
         horizontal: 12,
-        vertical: compact ? (p.adventure ? 2 : 6) : 12,
+        vertical: compact ? 6 : 12,
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -1170,12 +1296,12 @@ class _SaveWallet extends StatelessWidget {
             navigationHint ?? entryAction(kind),
             style: textStyle(
               context,
-              size: p.adventure ? 10 : 12,
+              size: 12,
               weight: FontWeight.w500,
               color: foreground,
             ),
           ),
-          SizedBox(height: p.adventure ? 2 : 4),
+          const SizedBox(height: 4),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -1189,7 +1315,7 @@ class _SaveWallet extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: textStyle(
                     context,
-                    size: p.adventure ? 16 : 17,
+                    size: 17,
                     weight: FontWeight.w600,
                     color: foreground,
                   ),
@@ -1200,7 +1326,6 @@ class _SaveWallet extends StatelessWidget {
         ],
       ),
     );
-    return p.adventure ? PixelFrame(child: action) : action;
   }
 }
 
@@ -1462,7 +1587,7 @@ class _DirectWalletActionsState extends State<_DirectWalletActions> {
                     children: [
                       Icon(
                         CupertinoIcons.square_grid_2x2,
-                        color: p.adventure ? p.pixelGold : p.accent,
+                        color: p.accent,
                         size: 16,
                       ),
                       const SizedBox(width: 7),
@@ -1472,7 +1597,7 @@ class _DirectWalletActionsState extends State<_DirectWalletActions> {
                           context,
                           size: 13,
                           weight: FontWeight.w600,
-                          color: p.adventure ? p.pixelGold : p.accent,
+                          color: p.accent,
                         ),
                       ),
                     ],
@@ -1485,11 +1610,7 @@ class _DirectWalletActionsState extends State<_DirectWalletActions> {
                     style: textStyle(
                       context,
                       size: 11,
-                      color: p.adventure
-                          ? p.dark
-                                ? p.ink
-                                : p.surface
-                          : p.secondary,
+                      color: p.secondary,
                       tabular: true,
                     ),
                   ),
@@ -1503,13 +1624,7 @@ class _DirectWalletActionsState extends State<_DirectWalletActions> {
                     child: Icon(
                       CupertinoIcons.chevron_left,
                       size: 18,
-                      color: p.adventure
-                          ? widget.disabled || atStart
-                                ? (p.dark ? p.ink : p.surface).withValues(
-                                    alpha: .45,
-                                  )
-                                : p.pixelGold
-                          : widget.disabled || atStart
+                      color: widget.disabled || atStart
                           ? p.secondary.withValues(alpha: .45)
                           : p.accent,
                     ),
@@ -1524,13 +1639,7 @@ class _DirectWalletActionsState extends State<_DirectWalletActions> {
                     child: Icon(
                       CupertinoIcons.chevron_right,
                       size: 18,
-                      color: p.adventure
-                          ? widget.disabled || atEnd
-                                ? (p.dark ? p.ink : p.surface).withValues(
-                                    alpha: .45,
-                                  )
-                                : p.pixelGold
-                          : widget.disabled || atEnd
+                      color: widget.disabled || atEnd
                           ? p.secondary.withValues(alpha: .45)
                           : p.accent,
                     ),

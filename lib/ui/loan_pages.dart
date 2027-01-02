@@ -1,15 +1,24 @@
 part of 'screens.dart';
 
-class LoansPage extends StatelessWidget {
+class LoansPage extends StatefulWidget {
   const LoansPage({super.key, required this.app});
   final AppController app;
+  @override
+  State<LoansPage> createState() => _LoansPageState();
+}
+
+class _LoansPageState extends State<LoansPage> {
+  LoanDirection direction = LoanDirection.lent;
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: app,
+    animation: widget.app,
     builder: (context, _) {
+      final app = widget.app;
       final ledger = app.ledger;
-      final active = [...ledger.activeLoans]
+      final active = ledger.activeLoans
+          .where((loan) => loan.direction == direction)
+          .toList()
         ..sort(
           (a, b) =>
               a.borrower.toLowerCase().compareTo(b.borrower.toLowerCase()),
@@ -18,8 +27,9 @@ class LoansPage extends StatelessWidget {
           .where((loan) => !loan.completed(ledger))
           .toList();
       final p = Palette.of(context);
-      if (p.adventure) {
-        return _adventureLoans(
+      final payable = direction == LoanDirection.borrowed;
+      if (p.premium) {
+        return _premiumLoans(
           context,
           ledger,
           outstanding,
@@ -33,7 +43,7 @@ class LoansPage extends StatelessWidget {
         children: [
           PageHeading(
             'Loans',
-            subtitle: 'Money owed to you',
+            subtitle: payable ? 'Money you owe' : 'Money owed to you',
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -48,7 +58,10 @@ class LoansPage extends StatelessWidget {
                       ? null
                       : () => pushPocket<void>(
                           context,
-                          LoanEditorPage(app: app),
+                          LoanEditorPage(
+                            app: app,
+                            initialDirection: direction,
+                          ),
                           modal: true,
                         ),
                   padding: const EdgeInsets.all(10),
@@ -79,10 +92,32 @@ class LoansPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    '${money(ledger.activeWalletBalance)} in wallets + ${money(ledger.outstandingLoanPrincipal)} owed to you',
+                    ledger.outstandingPayablePrincipal > 0
+                        ? '${money(ledger.activeWalletBalance)} in wallets + ${money(ledger.outstandingReceivablePrincipal)} owed to you − ${money(ledger.outstandingPayablePrincipal)} you owe'
+                        : '${money(ledger.activeWalletBalance)} in wallets + ${money(ledger.outstandingReceivablePrincipal)} owed to you',
                     style: textStyle(context, size: 12, color: p.secondary),
                   ),
                 ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
+            child: SizedBox(
+              width: double.infinity,
+              child: CupertinoSlidingSegmentedControl<LoanDirection>(
+                key: const ValueKey('loans-direction-toggle'),
+                groupValue: direction,
+                children: const {
+                  LoanDirection.lent: SegmentLabel('Owed to me'),
+                  LoanDirection.borrowed: SegmentLabel('I owe'),
+                },
+                onValueChanged: (value) {
+                  if (value != null && value != direction) {
+                    unawaited(app.selectionHapticIfEnabled());
+                    setState(() => direction = value);
+                  }
+                },
               ),
             ),
           ),
@@ -90,9 +125,13 @@ class LoansPage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.all(24),
               child: QuietMessage(
-                active.isEmpty ? 'No loans yet' : 'No active loans',
                 active.isEmpty
-                    ? 'Track money someone owes you and record repayments as they arrive.'
+                    ? (payable ? 'No debts recorded' : 'No loans yet')
+                    : (payable ? 'No active payables' : 'No active loans'),
+                active.isEmpty
+                    ? (payable
+                          ? 'Track money you owe and record payments back as you settle them.'
+                          : 'Track money someone owes you and record repayments as they arrive.')
                     : 'Fully repaid loans are in History.',
               ),
             )
@@ -111,189 +150,210 @@ class LoansPage extends StatelessWidget {
                 ),
               ),
           ],
-          const SizedBox(height: 24),
+          SizedBox(height: MediaQuery.paddingOf(context).bottom + 110),
         ],
       );
     },
   );
 
-  Widget _adventureLoans(
+  Widget _premiumLoans(
     BuildContext context,
     Ledger ledger,
     List<Loan> outstanding,
     bool hasLoans,
     Palette p,
-  ) => ListView(
-    key: const ValueKey('adventure-loan-roster'),
-    padding: const EdgeInsets.fromLTRB(12, 8, 12, 18),
-    children: [
-      AdventureSectionHeader(
-        title: 'Loans',
-        eyebrow: 'BORROWERS',
-        subtitle: 'Track repayments',
-        asset: 'assets/adventure/pixel_loans.png',
-        hideAssetWhenNarrow: true,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
+  ) {
+    final app = widget.app;
+    final payable = direction == LoanDirection.borrowed;
+    return ListView(
+      key: const ValueKey('premium-loans-scroll'),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        10,
+        20,
+        MediaQuery.paddingOf(context).bottom + 104,
+      ),
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Loans',
+                    style: textStyle(context, size: 30, weight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    payable ? 'Money you owe' : 'Money owed to you',
+                    style: textStyle(context, size: 13, color: p.secondary),
+                  ),
+                ],
+              ),
+            ),
             _HistoryAction(
               buttonKey: const ValueKey('loans-history-button'),
               onPressed: () =>
                   pushPocket<void>(context, LoanHistoryPage(app: app)),
             ),
+            const SizedBox(width: 6),
             Press(
               label: 'Add loan',
               onPressed: app.busy
                   ? null
                   : () => pushPocket<void>(
                       context,
-                      LoanEditorPage(app: app),
+                      LoanEditorPage(
+                        app: app,
+                        initialDirection: direction,
+                      ),
                       modal: true,
                     ),
-              color: p.ink,
-              raised: true,
-              radius: 2,
-              padding: const EdgeInsets.all(8),
-              child: Icon(
-                CupertinoIcons.plus,
-                color: p.dark ? p.canvas : p.pixelGold,
-                size: 21,
-              ),
+              color: p.surface,
+              radius: 24,
+              padding: const EdgeInsets.all(12),
+              child: Icon(CupertinoIcons.plus, color: p.accent, size: 22),
             ),
           ],
         ),
-      ),
-      PixelFrame(
-        key: const ValueKey('loan-projection-hud'),
-        fillColor: p.ink,
-        padding: const EdgeInsets.all(13),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Projected balance',
-                    style: textStyle(
-                      context,
-                      size: 10,
-                      weight: FontWeight.w900,
-                      color: p.dark ? p.canvas : p.pixelGold,
-                    ),
-                  ),
-                ),
-                Image.asset(
-                  'assets/adventure/pixel_loans.png',
-                  width: 42,
-                  height: 42,
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.none,
-                  excludeFromSemantics: true,
-                ),
-              ],
-            ),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                money(ledger.loanProjectionBalance),
-                key: const ValueKey('loan-projection-balance'),
+        const SizedBox(height: 16),
+        Surface(
+          key: const ValueKey('loan-projection-hud'),
+          elevated: true,
+          backgroundDetail: true,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Projected balance',
                 style: textStyle(
                   context,
-                  size: 32,
-                  weight: FontWeight.w800,
-                  color: p.surface,
-                  tabular: true,
+                  size: 13,
+                  weight: FontWeight.w600,
+                  color: p.secondary,
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Container(height: 2, color: p.pixelGold.withValues(alpha: .7)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 14,
-              runSpacing: 5,
-              children: [
-                _ProjectionFact(
-                  label: 'WALLETS',
-                  value: money(ledger.activeWalletBalance),
-                  labelColor: p.dark ? p.canvas : p.pixelGold,
-                ),
-                _ProjectionFact(
-                  label: 'OWED TO YOU',
-                  value: money(ledger.outstandingLoanPrincipal),
-                  labelColor: p.dark ? p.canvas : p.pixelGold,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-      if (outstanding.isEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: PixelFrame(
-            fillColor: p.surface,
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                Image.asset(
-                  'assets/adventure/pixel_loans.png',
-                  width: 72,
-                  height: 72,
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.none,
-                  excludeFromSemantics: true,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  !hasLoans ? 'No borrowers yet' : 'No active loans',
-                  style: textStyle(context, size: 17, weight: FontWeight.w800),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  !hasLoans
-                      ? 'Add a person and follow repayments here.'
-                      : 'Fully repaid loans are in History.',
-                  textAlign: TextAlign.center,
-                  style: textStyle(context, size: 13, color: p.secondary),
-                ),
-                if (!hasLoans) ...[
-                  const SizedBox(height: 12),
-                  PrimaryButton(
-                    'Add first loan',
-                    icon: CupertinoIcons.add,
-                    onPressed: app.busy
-                        ? null
-                        : () => pushPocket<void>(
-                            context,
-                            LoanEditorPage(app: app),
-                            modal: true,
-                          ),
+              const SizedBox(height: 6),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  money(ledger.loanProjectionBalance),
+                  key: const ValueKey('loan-projection-balance'),
+                  style: textStyle(
+                    context,
+                    size: 34,
+                    weight: FontWeight.w700,
+                    tabular: true,
                   ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Rule(),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 18,
+                runSpacing: 6,
+                children: [
+                  _ProjectionFact(
+                    label: 'IN WALLETS',
+                    value: money(ledger.activeWalletBalance),
+                    labelColor: p.secondary,
+                    valueColor: p.ink,
+                  ),
+                  _ProjectionFact(
+                    label: 'OWED TO YOU',
+                    value: money(ledger.outstandingReceivablePrincipal),
+                    labelColor: p.secondary,
+                    valueColor: p.accent,
+                  ),
+                  if (ledger.outstandingPayablePrincipal > 0 || payable)
+                    _ProjectionFact(
+                      label: 'I OWE',
+                      value: money(ledger.outstandingPayablePrincipal),
+                      labelColor: p.secondary,
+                      valueColor: p.danger,
+                    ),
                 ],
-              ],
-            ),
+              ),
+            ],
           ),
-        )
-      else ...[
-        _LoanSectionTitle('Active · ${outstanding.length}'),
-        for (final loan in outstanding)
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: double.infinity,
+          child: CupertinoSlidingSegmentedControl<LoanDirection>(
+            key: const ValueKey('loans-direction-toggle'),
+            groupValue: direction,
+            backgroundColor: p.tint,
+            thumbColor: p.surface,
+            children: const {
+              LoanDirection.lent: SegmentLabel('Owed to me'),
+              LoanDirection.borrowed: SegmentLabel('I owe'),
+            },
+            onValueChanged: (value) {
+              if (value != null && value != direction) {
+                unawaited(app.selectionHapticIfEnabled());
+                setState(() => direction = value);
+              }
+            },
+          ),
+        ),
+        if (outstanding.isEmpty)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _PixelBorrowerCard(
-              loan: loan,
-              ledger: ledger,
-              onTap: () => pushPocket<void>(
-                context,
-                LoanDetailPage(app: app, id: loan.id),
+            padding: const EdgeInsets.only(top: 16),
+            child: Surface(
+              elevated: true,
+              child: QuietMessage(
+                !hasLoans
+                    ? (payable ? 'No debts recorded' : 'No loans yet')
+                    : (payable ? 'No active payables' : 'No active loans'),
+                !hasLoans
+                    ? (payable
+                          ? 'Track money you owe and record payments back as you settle them.'
+                          : 'Track money someone owes you and record repayments as they arrive.')
+                    : 'Fully repaid loans are in History.',
+                icon: CupertinoIcons.person_2,
+                action: !hasLoans
+                    ? PrimaryButton(
+                        payable ? 'Add first payable' : 'Add first loan',
+                        icon: CupertinoIcons.add,
+                        onPressed: app.busy
+                            ? null
+                            : () => pushPocket<void>(
+                                context,
+                                LoanEditorPage(
+                                  app: app,
+                                  initialDirection: direction,
+                                ),
+                                modal: true,
+                              ),
+                      )
+                    : null,
               ),
             ),
-          ),
+          )
+        else ...[
+          _LoanSectionTitle('${outstanding.length} outstanding'),
+          for (final loan in outstanding)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _LoanRow(
+                loan: loan,
+                ledger: ledger,
+                onTap: () => pushPocket<void>(
+                  context,
+                  LoanDetailPage(app: app, id: loan.id),
+                ),
+              ),
+            ),
+        ],
       ],
-    ],
-  );
+    );
+  }
 }
 
 class LoanHistoryPage extends StatelessWidget {
@@ -311,12 +371,11 @@ class LoanHistoryPage extends StatelessWidget {
               (a, b) =>
                   a.borrower.toLowerCase().compareTo(b.borrower.toLowerCase()),
             );
-      final p = Palette.of(context);
       return PocketPage(
         'Loan history',
         transitionBetweenRoutes: false,
         child: ListView(
-          padding: EdgeInsets.all(p.adventure ? 12 : 24),
+          padding: const EdgeInsets.all(24),
           children: [
             if (completed.isEmpty)
               const QuietMessage(
@@ -327,24 +386,15 @@ class LoanHistoryPage extends StatelessWidget {
               _LoanSectionTitle('Completed · ${completed.length}'),
               for (final loan in completed)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: p.adventure
-                      ? _PixelBorrowerCard(
-                          loan: loan,
-                          ledger: ledger,
-                          onTap: () => pushPocket<void>(
-                            context,
-                            LoanDetailPage(app: app, id: loan.id),
-                          ),
-                        )
-                      : _LoanRow(
-                          loan: loan,
-                          ledger: ledger,
-                          onTap: () => pushPocket<void>(
-                            context,
-                            LoanDetailPage(app: app, id: loan.id),
-                          ),
-                        ),
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _LoanRow(
+                    loan: loan,
+                    ledger: ledger,
+                    onTap: () => pushPocket<void>(
+                      context,
+                      LoanDetailPage(app: app, id: loan.id),
+                    ),
+                  ),
                 ),
             ],
           ],
@@ -359,9 +409,11 @@ class _ProjectionFact extends StatelessWidget {
     required this.label,
     required this.value,
     required this.labelColor,
+    this.valueColor,
   });
   final String label, value;
   final Color labelColor;
+  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
@@ -373,140 +425,23 @@ class _ProjectionFact extends StatelessWidget {
           label,
           style: textStyle(
             context,
-            size: 9,
-            weight: FontWeight.w800,
+            size: 10,
+            weight: FontWeight.w700,
             color: labelColor,
-          ),
+          ).copyWith(letterSpacing: .6),
         ),
+        const SizedBox(height: 2),
         Text(
           value,
           style: textStyle(
             context,
-            size: 13,
+            size: 14,
             weight: FontWeight.w700,
-            color: p.surface,
+            color: valueColor ?? p.ink,
             tabular: true,
           ),
         ),
       ],
-    );
-  }
-}
-
-class _PixelBorrowerCard extends StatelessWidget {
-  const _PixelBorrowerCard({
-    required this.loan,
-    required this.ledger,
-    required this.onTap,
-  });
-  final Loan loan;
-  final Ledger ledger;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    final paid = loan.paidCentavos(ledger);
-    final remaining = loan.remainingCentavos(ledger);
-    final done = loan.completed(ledger);
-    return PixelFrame(
-      fillColor: done ? p.greenTint : p.surface,
-      padding: const EdgeInsets.all(3),
-      child: Press(
-        onPressed: onTap,
-        label:
-            '${loan.borrower}, ${done ? 'completed' : '${money(remaining)} remaining'}',
-        color: done ? p.greenTint : p.surface,
-        padding: const EdgeInsets.all(11),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  alignment: Alignment.center,
-                  color: p.ink,
-                  child: Icon(
-                    done
-                        ? CupertinoIcons.check_mark
-                        : CupertinoIcons.person_fill,
-                    size: 18,
-                    color: p.pixelGold,
-                  ),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        loan.borrower,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textStyle(
-                          context,
-                          size: 15,
-                          weight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        done ? 'REPAYMENT COMPLETE' : 'REPAYMENT IN PROGRESS',
-                        style: textStyle(
-                          context,
-                          size: 9,
-                          weight: FontWeight.w800,
-                          color: p.secondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  done ? 'PAID' : money(remaining),
-                  style: textStyle(
-                    context,
-                    size: 14,
-                    weight: FontWeight.w800,
-                    color: done ? p.green : p.ink,
-                    tabular: true,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            _LoanProgress(
-              value: loan.principalCentavos == 0
-                  ? 0
-                  : paid / loan.principalCentavos,
-              fillKey: 'loan-progress-list-fill',
-            ),
-            const SizedBox(height: 5),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${money(paid)} paid of ${money(loan.principalCentavos)}',
-                    style: textStyle(context, size: 11, color: p.secondary),
-                  ),
-                ),
-                if (loan.dueDate != null)
-                  Text(
-                    'DUE ${shortDate(loan.dueDate!)}',
-                    style: textStyle(
-                      context,
-                      size: 9,
-                      weight: FontWeight.w700,
-                      color: p.secondary,
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -517,38 +452,11 @@ class _LoanSectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    if (p.adventure) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(24, 18, 24, 8),
-        child: Row(
-          children: [
-            Container(
-              decoration: BoxDecoration(
-                color: p.ink,
-                border: Border.all(color: p.pixelGold, width: 2),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-              child: Text(
-                title.toUpperCase(),
-                style: textStyle(
-                  context,
-                  size: 11,
-                  weight: FontWeight.w800,
-                  color: p.surface,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Expanded(child: Rule()),
-          ],
-        ),
-      );
-    }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 10),
+      padding: EdgeInsets.fromLTRB(p.premium ? 4 : 24, 22, p.premium ? 4 : 24, 10),
       child: Text(
         title,
-        style: textStyle(context, size: 17, weight: FontWeight.w600),
+        style: textStyle(context, size: 17, weight: FontWeight.w700),
       ),
     );
   }
@@ -570,9 +478,9 @@ class _LoanRow extends StatelessWidget {
     final p = Palette.of(context);
     return Surface(
       padding: EdgeInsets.zero,
-      color: p.adventure && loan.completed(ledger) ? p.greenTint : null,
-      edgeColor: p.adventure && loan.completed(ledger) ? p.green : null,
-      elevated: p.adventure,
+      color: p.premium && loan.completed(ledger) ? p.greenTint : null,
+      edgeColor: p.premium && loan.completed(ledger) ? p.green : null,
+      elevated: p.premium,
       child: Press(
         onPressed: onTap,
         label: '${loan.borrower}, ${money(remaining)} remaining',
@@ -638,7 +546,11 @@ class _LoanProgress extends StatelessWidget {
             ColoredBox(color: p.tint),
             Align(
               alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
+              child: AnimatedFractionallySizedBox(
+                duration: Duration(
+                  milliseconds: MotionScope.of(context) ? 0 : 300,
+                ),
+                curve: Curves.easeOutCubic,
                 widthFactor: progress,
                 heightFactor: 1,
                 child: ColoredBox(key: ValueKey(fillKey), color: p.green),
@@ -652,14 +564,22 @@ class _LoanProgress extends StatelessWidget {
 }
 
 class LoanEditorPage extends StatefulWidget {
-  const LoanEditorPage({super.key, required this.app, this.loan});
+  const LoanEditorPage({
+    super.key,
+    required this.app,
+    this.loan,
+    this.initialDirection = LoanDirection.lent,
+  });
   final AppController app;
   final Loan? loan;
+  final LoanDirection initialDirection;
   @override
   State<LoanEditorPage> createState() => _LoanEditorPageState();
 }
 
 class _LoanEditorPageState extends State<LoanEditorPage> {
+  late LoanDirection direction =
+      widget.loan?.direction ?? widget.initialDirection;
   late final borrower = TextEditingController(
     text: widget.loan?.borrower ?? '',
   );
@@ -750,6 +670,7 @@ class _LoanEditorPageState extends State<LoanEditorPage> {
           borrower: name,
           principalCentavos: amount,
           date: date,
+          direction: direction,
           dueDate: dueDate,
           note: note.text,
           alreadyExisting: existing,
@@ -789,27 +710,50 @@ class _LoanEditorPageState extends State<LoanEditorPage> {
     final loan = widget.loan;
     final wallets = widget.app.ledger.availableWallets;
     final fundedOriginalLocked = loan?.funded == true;
+    final payable = direction == LoanDirection.borrowed;
     return PocketPage(
       loan == null ? 'Add loan' : 'Edit loan',
       child: ListView(
-        padding: const EdgeInsets.all(24),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
         children: [
+          if (loan == null) ...[
+            SizedBox(
+              width: double.infinity,
+              child: CupertinoSlidingSegmentedControl<LoanDirection>(
+                key: const ValueKey('loan-editor-direction'),
+                groupValue: direction,
+                children: const {
+                  LoanDirection.lent: Text('Owed to me'),
+                  LoanDirection.borrowed: Text('I owe'),
+                },
+                onValueChanged: (value) {
+                  if (value != null && value != direction) {
+                    unawaited(widget.app.selectionHapticIfEnabled());
+                    setState(() => direction = value);
+                  }
+                },
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Text(
-            'Borrower',
+            payable ? 'Lender' : 'Borrower',
             style: textStyle(
               context,
               size: 14,
               color: Palette.of(context).secondary,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           PocketTextField(
             controller: borrower,
             placeholder: 'Name',
             maxLength: 60,
+            textInputAction: TextInputAction.next,
             textCapitalization: TextCapitalization.words,
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 12),
           Text(
             'Original amount',
             style: textStyle(
@@ -818,7 +762,7 @@ class _LoanEditorPageState extends State<LoanEditorPage> {
               color: Palette.of(context).secondary,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           if (fundedOriginalLocked)
             Surface(
               child: Text(
@@ -836,7 +780,7 @@ class _LoanEditorPageState extends State<LoanEditorPage> {
               ),
             ),
           if (loan == null) ...[
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
             Text(
               'Loan source',
               style: textStyle(
@@ -845,7 +789,7 @@ class _LoanEditorPageState extends State<LoanEditorPage> {
                 color: Palette.of(context).secondary,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             CupertinoSlidingSegmentedControl<bool>(
               groupValue: existing,
               children: const {
@@ -859,6 +803,8 @@ class _LoanEditorPageState extends State<LoanEditorPage> {
             Text(
               existing
                   ? 'Record the amount already repaid. Wallet balances will not change.'
+                  : payable
+                  ? 'Choose where the borrowed money enters your wallets.'
                   : 'Choose where the money leaves your wallets.',
               style: textStyle(
                 context,
@@ -879,14 +825,14 @@ class _LoanEditorPageState extends State<LoanEditorPage> {
             ] else if (wallets.isNotEmpty) ...[
               const SizedBox(height: 10),
               GroupRow(
-                'Funding wallet',
+                payable ? 'Receiving wallet' : 'Funding wallet',
                 subtitle: fundingWallet?.label ?? wallets.first.label,
                 icon: walletIcon(fundingWallet?.icon ?? wallets.first.icon),
                 onTap: () async {
                   final chosen = await chooseWallet(
                     context,
                     wallets,
-                    title: 'Funding wallet',
+                    title: payable ? 'Receiving wallet' : 'Funding wallet',
                   );
                   if (chosen != null && mounted) {
                     setState(() => fundingWallet = chosen);
@@ -895,7 +841,7 @@ class _LoanEditorPageState extends State<LoanEditorPage> {
               ),
             ],
           ],
-          const SizedBox(height: 18),
+          const SizedBox(height: 12),
           GroupRow(
             'Loan date',
             subtitle: shortDate(date),
@@ -905,7 +851,7 @@ class _LoanEditorPageState extends State<LoanEditorPage> {
               if (value != null && mounted) setState(() => date = value);
             },
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           GroupRow(
             'Due date',
             subtitle: dueDate == null ? 'Optional' : shortDate(dueDate!),
@@ -921,7 +867,7 @@ class _LoanEditorPageState extends State<LoanEditorPage> {
               }
             },
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 12),
           Text(
             'Note',
             style: textStyle(
@@ -930,14 +876,14 @@ class _LoanEditorPageState extends State<LoanEditorPage> {
               color: Palette.of(context).secondary,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           PocketTextField(
             controller: note,
             placeholder: 'Optional details',
             maxLength: 500,
             textCapitalization: TextCapitalization.sentences,
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
           PrimaryButton('Save loan', onPressed: submitting ? null : save),
           ErrorLine(error ?? widget.app.storageError),
         ],
@@ -1049,6 +995,7 @@ class _LoanPaymentPageState extends State<LoanPaymentPage> {
     return PocketPage(
       widget.entry == null ? 'Record repayment' : 'Correct repayment',
       child: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.all(24),
         children: [
           Text(
@@ -1073,7 +1020,7 @@ class _LoanPaymentPageState extends State<LoanPaymentPage> {
           ),
           const SizedBox(height: 12),
           GroupRow(
-            'Date received',
+            widget.loan.isPayable ? 'Date paid' : 'Date received',
             subtitle: shortDate(date),
             icon: CupertinoIcons.calendar,
             onTap: () async {
@@ -1083,14 +1030,14 @@ class _LoanPaymentPageState extends State<LoanPaymentPage> {
           ),
           const SizedBox(height: 8),
           GroupRow(
-            'Received in',
+            widget.loan.isPayable ? 'Paid from' : 'Received in',
             subtitle: wallet?.label ?? 'Choose a wallet',
             icon: walletIcon(wallet?.icon ?? 'wallet'),
             onTap: () async {
               final value = await chooseWallet(
                 context,
                 wallets,
-                title: 'Received in',
+                title: widget.loan.isPayable ? 'Paid from' : 'Received in',
               );
               if (value != null && mounted) setState(() => wallet = value);
             },

@@ -120,6 +120,7 @@ class _AllowanceState extends State<AllowancePage> {
       return PocketPage(
         'Scheduled allowance',
         child: ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.all(24),
           children: [
             Text(
