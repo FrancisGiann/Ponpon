@@ -95,6 +95,13 @@ class QuickEntryWidgetTest {
         assertNotEquals(QuickEntryWidget.iconResource("food",false),QuickEntryWidget.iconResource("health",false))
         assertNotEquals(QuickEntryWidget.iconResource("health",false),QuickEntryWidget.iconResource("health",true))
         assertEquals(QuickEntryWidget.iconResource("other",false),QuickEntryWidget.iconResource("unknown",false))
+        val otherLight = QuickEntryWidget.iconResource("other", false)
+        for (icon in listOf("coffee", "pets", "gift", "tech", "savings", "work", "utilities", "fitness")) {
+            val lightRes = QuickEntryWidget.iconResource(icon, false)
+            val darkRes = QuickEntryWidget.iconResource(icon, true)
+            assertNotEquals(otherLight, lightRes)
+            assertNotEquals(lightRes, darkRes)
+        }
         val info=context.packageManager.getActivityInfo(ComponentName(context,MainActivity::class.java),0)
         assertEquals(ActivityInfo.LAUNCH_SINGLE_TASK,info.launchMode)
     }

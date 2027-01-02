@@ -276,7 +276,7 @@ class SmallWidgetTest {
             "moss" to android.graphics.Color.parseColor("#EEF2E8"),
             "clay" to android.graphics.Color.parseColor("#F7EEE8"),
             "graphite" to android.graphics.Color.parseColor("#111315"),
-            "adventure" to android.graphics.Color.parseColor("#F4ECD8"),
+            "premium" to android.graphics.Color.parseColor("#F7F6F3"),
         )
         for ((styleName, backgroundColor) in expected) {
             prefs.edit().clear().commit()
@@ -302,6 +302,7 @@ class SmallWidgetTest {
             assertEquals("original", prefs.getString("visualStyle", null))
             assertEquals("original", WidgetStyle.normalize(missingOrUnknown))
         }
+        assertEquals("premium", WidgetStyle.normalize("adventure"))
     }
     @Test fun allStylesKeepLongLabelsAndBalancesReadableAcrossWidgetSizes() {
         val original = Configuration(context.resources.configuration)
@@ -326,7 +327,7 @@ class SmallWidgetTest {
             "moss" to "light", "moss" to "dark",
             "clay" to "light", "clay" to "dark",
             "graphite" to "light", "graphite" to "dark",
-            "adventure" to "light", "adventure" to "dark",
+            "premium" to "light", "premium" to "dark",
         )
         try {
             for (scale in listOf(1f, 1.5f)) {
@@ -436,6 +437,32 @@ class SmallWidgetTest {
         } finally {
             @Suppress("DEPRECATION")
             context.resources.updateConfiguration(original, context.resources.displayMetrics)
+            prefs.edit().clear().commit()
+        }
+    }
+    @Test fun wideWidgetRespectsExplicitCategoryKindWithCustomIcon() {
+        val prefs = context.getSharedPreferences(QuickEntryWidget.PREFS, Context.MODE_PRIVATE)
+        try {
+            WidgetSnapshot.apply(context, mapOf(
+                "theme" to "light", "visualStyle" to "premium",
+                "balanceCentavos" to 50000L, "activeWalletCount" to 1,
+                "balanceWidgetVisible" to true,
+                "categories" to listOf(
+                    mapOf("id" to "bonus_work", "name" to "Bonus", "icon" to "work", "kind" to "income"),
+                    mapOf("id" to "coffee_run", "name" to "Coffee", "icon" to "coffee", "kind" to "expense"),
+                ),
+                "wideCategories" to listOf(
+                    mapOf("id" to "bonus_work", "name" to "Bonus", "icon" to "work", "kind" to "income"),
+                    mapOf("id" to "coffee_run", "name" to "Coffee", "icon" to "coffee", "kind" to "expense"),
+                ),
+            ))
+            val widget = WideBalanceWidget.views(context, 399).apply(context, FrameLayout(context))
+            size(widget, 330, 180)
+            assertEquals("Add income entry in Bonus. Choose a wallet to save.",
+                widget.findViewById<View>(R.id.wide_category_1).contentDescription)
+            assertEquals("Add expense entry in Coffee. Choose a wallet to save.",
+                widget.findViewById<View>(R.id.wide_category_2).contentDescription)
+        } finally {
             prefs.edit().clear().commit()
         }
     }

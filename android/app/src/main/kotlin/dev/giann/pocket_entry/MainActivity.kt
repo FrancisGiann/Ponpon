@@ -140,7 +140,11 @@ class MainActivity : FlutterActivity() {
                     else {
                         fileResult = result; exportText = text
                         val name = (call.argument<String>("name") ?: "Ponpon.json").replace(Regex("[^a-zA-Z0-9 ._-]"), "_").take(80)
-                        try { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, name), 4101) }
+                        val mimeType = when (call.argument<String>("mimeType")) {
+                            "text/csv" -> "text/csv"
+                            else -> "application/json"
+                        }
+                        try { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mimeType).putExtra(Intent.EXTRA_TITLE, name), 4101) }
                         catch (_: Exception) { finishFileError("A document picker is unavailable") }
                     }
                 }

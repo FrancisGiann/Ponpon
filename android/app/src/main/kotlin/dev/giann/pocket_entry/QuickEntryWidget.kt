@@ -29,15 +29,53 @@ open class QuickEntryWidget : AppWidgetProvider() {
         val slots = intArrayOf(R.id.category_one, R.id.category_two, R.id.category_three, R.id.category_four)
         val labels=intArrayOf(R.id.category_one_name,R.id.category_two_name,R.id.category_three_name,R.id.category_four_name)
         val icons=intArrayOf(R.id.category_one_icon,R.id.category_two_icon,R.id.category_three_icon,R.id.category_four_icon)
-        private val lightIcons=mapOf("food" to R.drawable.category_food_light, "travel" to R.drawable.category_travel_light, "bills" to R.drawable.category_bills_light, "shopping" to R.drawable.category_shopping_light, "school" to R.drawable.category_school_light, "health" to R.drawable.category_health_light, "fun" to R.drawable.category_fun_light, "home" to R.drawable.category_home_light, "income" to R.drawable.category_income_light, "other" to R.drawable.category_other_light)
-        private val darkIcons=mapOf("food" to R.drawable.category_food_dark, "travel" to R.drawable.category_travel_dark, "bills" to R.drawable.category_bills_dark, "shopping" to R.drawable.category_shopping_dark, "school" to R.drawable.category_school_dark, "health" to R.drawable.category_health_dark, "fun" to R.drawable.category_fun_dark, "home" to R.drawable.category_home_dark, "income" to R.drawable.category_income_dark, "other" to R.drawable.category_other_dark)
+        private val lightIcons=mapOf(
+            "food" to R.drawable.category_food_light,
+            "coffee" to R.drawable.category_coffee_light,
+            "travel" to R.drawable.category_travel_light,
+            "bills" to R.drawable.category_bills_light,
+            "utilities" to R.drawable.category_utilities_light,
+            "shopping" to R.drawable.category_shopping_light,
+            "school" to R.drawable.category_school_light,
+            "health" to R.drawable.category_health_light,
+            "fitness" to R.drawable.category_fitness_light,
+            "fun" to R.drawable.category_fun_light,
+            "home" to R.drawable.category_home_light,
+            "work" to R.drawable.category_work_light,
+            "tech" to R.drawable.category_tech_light,
+            "pets" to R.drawable.category_pets_light,
+            "gift" to R.drawable.category_gift_light,
+            "savings" to R.drawable.category_savings_light,
+            "income" to R.drawable.category_income_light,
+            "other" to R.drawable.category_other_light
+        )
+        private val darkIcons=mapOf(
+            "food" to R.drawable.category_food_dark,
+            "coffee" to R.drawable.category_coffee_dark,
+            "travel" to R.drawable.category_travel_dark,
+            "bills" to R.drawable.category_bills_dark,
+            "utilities" to R.drawable.category_utilities_dark,
+            "shopping" to R.drawable.category_shopping_dark,
+            "school" to R.drawable.category_school_dark,
+            "health" to R.drawable.category_health_dark,
+            "fitness" to R.drawable.category_fitness_dark,
+            "fun" to R.drawable.category_fun_dark,
+            "home" to R.drawable.category_home_dark,
+            "work" to R.drawable.category_work_dark,
+            "tech" to R.drawable.category_tech_dark,
+            "pets" to R.drawable.category_pets_dark,
+            "gift" to R.drawable.category_gift_dark,
+            "savings" to R.drawable.category_savings_dark,
+            "income" to R.drawable.category_income_dark,
+            "other" to R.drawable.category_other_dark
+        )
         fun iconResource(icon:String?, dark:Boolean):Int=(if(dark)darkIcons else lightIcons)[icon] ?: (if(dark)R.drawable.category_other_dark else R.drawable.category_other_light)
         fun categoryTone(icon: String?): String = when(icon) {
-            "food", "home" -> "plum"
-            "travel", "school" -> "blue"
-            "bills", "shopping" -> "amber"
-            "health", "income" -> "green"
-            "fun" -> "rose"
+            "food", "home", "coffee", "pets" -> "plum"
+            "travel", "school", "utilities", "tech" -> "blue"
+            "bills", "shopping", "work" -> "amber"
+            "health", "income", "savings", "fitness" -> "green"
+            "fun", "gift" -> "rose"
             else -> "slate"
         }
         fun categoryColor(icon:String?, dark:Boolean):Int = Color.parseColor(when(categoryTone(icon)) {

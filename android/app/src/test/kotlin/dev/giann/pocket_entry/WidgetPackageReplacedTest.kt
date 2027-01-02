@@ -35,7 +35,7 @@ class WidgetPackageReplacedTest {
         )
         val ids = mutableListOf<Pair<Int, Int>>()
         try {
-            prefs.edit().clear().putString("theme", "light").putString("visualStyle", "adventure")
+            prefs.edit().clear().putString("theme", "light").putString("visualStyle", "premium")
                 .putString("categories", QuickEntryWidget.defaultCategories).commit()
             roots.forEach { (provider, layoutAndRoot) ->
                 val (layout, rootId) = layoutAndRoot
@@ -56,14 +56,14 @@ class WidgetPackageReplacedTest {
                 val root = shadow.getViewFor(widgetId).findViewById<View>(rootId)
                 assertNotNull("widget $widgetId background was not refreshed", root.background)
                 val drawable = root.background as GradientDrawable
-                assertEquals(Color.parseColor("#F4ECD8"), drawable.color!!.defaultColor)
+                assertEquals(Color.parseColor("#F7F6F3"), drawable.color!!.defaultColor)
                 drawable.setBounds(0, 0, 4, 4)
                 val pixel = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
                 drawable.draw(android.graphics.Canvas(pixel))
                 assertEquals("widget $widgetId background must be opaque", 255, Color.alpha(pixel.getPixel(2, 2)))
                 pixel.recycle()
             }
-            assertEquals("adventure", prefs.getString("visualStyle", null))
+            assertEquals("premium", prefs.getString("visualStyle", null))
         } finally {
             prefs.edit().clear().commit()
         }

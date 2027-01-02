@@ -6,6 +6,12 @@ import org.json.JSONObject
 
 /** Guarded cache update, shared by the activity and headless worker. */
 object WidgetSnapshot {
+    val validIcons = setOf(
+        "food", "coffee", "travel", "bills", "utilities", "shopping",
+        "school", "health", "fitness", "fun", "home", "work",
+        "tech", "pets", "gift", "savings", "income", "other"
+    )
+
     fun apply(context: Context, args: Map<*, *>) {
         val theme = args["theme"] as? String ?: "system"
         val visualStyle = WidgetStyle.normalize(args["visualStyle"] as? String)
@@ -22,7 +28,8 @@ object WidgetSnapshot {
         for (row in raw) {
             require(row is Map<*, *>)
             val id = row["id"] as? String ?: ""; val name = row["name"] as? String ?: ""
-            require(id.matches(Regex("[a-zA-Z0-9_-]{1,80}")) && name.isNotEmpty() && name.length <= 30)
+            val kind = row["kind"] as? String
+            require(id.matches(Regex("[a-zA-Z0-9_-]{1,80}")) && name.isNotEmpty() && name.length <= 30 && (kind == null || kind in listOf("expense", "income")))
             categories.put(JSONObject(row))
         }
         val wideCategories = JSONArray()
@@ -32,7 +39,7 @@ object WidgetSnapshot {
             val name = row["name"] as? String ?: ""
             val kind = row["kind"] as? String ?: ""
             val icon = row["icon"] as? String ?: "other"
-            require(id.matches(Regex("[a-zA-Z0-9_-]{1,80}")) && name.isNotBlank() && name.length <= 30 && kind in listOf("expense", "income") && icon in listOf("food", "travel", "bills", "shopping", "school", "health", "fun", "home", "income", "other"))
+            require(id.matches(Regex("[a-zA-Z0-9_-]{1,80}")) && name.isNotBlank() && name.length <= 30 && kind in listOf("expense", "income") && icon in validIcons)
             wideCategories.put(JSONObject(mapOf("id" to id, "name" to name, "icon" to icon, "kind" to kind)))
         }
         val wallets = JSONArray()

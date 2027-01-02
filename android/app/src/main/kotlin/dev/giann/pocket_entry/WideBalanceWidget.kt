@@ -133,7 +133,11 @@ class WideBalanceWidget : AppWidgetProvider() {
                     }
                     val name = item.optString("name").take(30)
                     val icon = item.optString("icon").ifBlank { id }
-                    val kind = if (icon == "income" || id == "income") "income" else "expense"
+                    val explicitKind = item.optString("kind")
+                    val kind = when (explicitKind) {
+                        "income", "expense" -> explicitKind
+                        else -> if (icon == "income" || id == "income") "income" else "expense"
+                    }
                     setViewVisibility(cells[index], View.VISIBLE)
                     setInt(cells[index], "setBackgroundResource", style.categoryOutlineResource)
                     setImageViewResource(icons[index], QuickEntryWidget.iconResource(icon, style.dark))
