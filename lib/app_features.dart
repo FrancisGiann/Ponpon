@@ -18,9 +18,9 @@ extension BillsAndBalance on AppController {
   Future<bool> confirmBalanceCheck(
     BalanceCheck check, {
     required bool confirmed,
-  }) {
-    if (!confirmed || check.difference == 0) return Future.value(false);
-    return commit(
+  }) async {
+    if (!confirmed || check.difference == 0) return false;
+    final ok = await commit(
       (l) {
         if (l.wallet(check.wallet)?.archived != false ||
             l.entry(check.id) != null) {
@@ -59,6 +59,8 @@ extension BillsAndBalance on AppController {
       message: 'Balance adjustment recorded',
       undo: true,
     );
+    if (ok) await confirmHapticIfEnabled();
+    return ok;
   }
 
   Future<bool> setBill(Bill value, {Bill? reviewed}) => commit((l) {
@@ -122,16 +124,29 @@ extension BillsAndBalance on AppController {
     Wallet wallet,
     Category category, {
     required bool confirmed,
+    int? centavos,
+    String? paidDate,
   }) async {
     if (!confirmed) return false;
+    final actualCentavos = centavos ?? reviewed.centavos;
+    final actualDate = paidDate ?? dayKey(clock());
+    if (actualCentavos <= 0 || actualCentavos > maxCentavos) {
+      storageError = 'Enter a valid payment amount.';
+      publish();
+      return false;
+    }
+    try {
+      localDay(actualDate);
+    } on LedgerException catch (e) {
+      storageError = e.message;
+      publish();
+      return false;
+    }
     final beforeBill = ledger.bill(reviewed.id);
     final wasComplete =
         beforeBill?.paymentCount != null &&
         beforeBill!.paidInstallments(ledger) >= beforeBill.paymentCount!;
-    final hadFinishedBillBadge = AdventureBadges.has(
-      ledger,
-      AdventureBadge.finishedBill,
-    );
+    final beforeEarned = PonPonMilestones.earned(ledger, now: clock());
     final restoresDeletedPayment =
         ledger.entry(reviewed.paymentId(dueDate))?.deleted == true;
     final result = await commit(
@@ -163,8 +178,8 @@ extension BillsAndBalance on AppController {
           Entry(
             id: id,
             kind: EntryKind.expense,
-            centavos: bill.centavos,
-            date: dayKey(clock()),
+            centavos: actualCentavos,
+            date: actualDate,
             wallet: wallet,
             categoryId: category.id,
             note: '${bill.name} · due ${shortDate(dueDate)}',
@@ -186,12 +201,25 @@ extension BillsAndBalance on AppController {
         !restoresDeletedPayment &&
         savedBill?.paymentCount != null &&
         savedBill!.paidInstallments(ledger) >= savedBill.paymentCount!;
-    if (completedNow) {
-      showAdventureReward(
-        AdventureRewardKind.billCompleted,
-        badge: hadFinishedBillBadge ? null : AdventureBadge.finishedBill,
-      );
-      await _hapticIfEnabled();
+    if (result) {
+      final newlyEarned = PonPonMilestones.earned(
+        ledger,
+        now: clock(),
+      ).difference(beforeEarned);
+      if (completedNow) {
+        showMilestoneReward(
+          MilestoneRewardKind.billCompleted,
+          milestone: newlyEarned.contains(PonPonMilestone.finishedBill)
+              ? PonPonMilestone.finishedBill
+              : newlyEarned.firstOrNull,
+        );
+      } else if (newlyEarned.isNotEmpty) {
+        showMilestoneReward(
+          MilestoneRewardKind.saved,
+          milestone: newlyEarned.first,
+        );
+      }
+      await confirmHapticIfEnabled();
     }
     return result;
   }
@@ -202,25 +230,32 @@ extension Loans on AppController {
     required String borrower,
     required int principalCentavos,
     required String date,
+    LoanDirection direction = LoanDirection.lent,
     String? dueDate,
     String note = '',
     required bool alreadyExisting,
     int alreadyRepaidCentavos = 0,
     Wallet? fundingWallet,
-  }) {
+  }) async {
     final now = clock().millisecondsSinceEpoch;
     final id = newId();
     final activityId = newId();
-    return commit(
+    final label = direction == LoanDirection.borrowed ? 'Payable' : 'Loan';
+    final ok = await commit(
       (l) {
         if (!alreadyExisting && fundingWallet == null) {
-          throw const LedgerException('Choose a wallet to fund this loan.');
+          throw LedgerException(
+            direction == LoanDirection.borrowed
+                ? 'Choose a wallet that received this money.'
+                : 'Choose a wallet to fund this loan.',
+          );
         }
         final loan = Loan(
           id: id,
           borrower: borrower.trim(),
           principalCentavos: principalCentavos,
           date: date,
+          direction: direction,
           dueDate: dueDate,
           note: note.trim(),
           funded: !alreadyExisting,
@@ -232,11 +267,13 @@ extension Loans on AppController {
             ? null
             : Entry(
                 id: activityId,
-                kind: EntryKind.expense,
+                kind: loan.issuanceKind,
                 centavos: principalCentavos,
                 date: date,
                 wallet: fundingWallet!,
-                note: 'Loan to ${borrower.trim()}',
+                note: direction == LoanDirection.borrowed
+                    ? 'Borrowed from ${borrower.trim()}'
+                    : 'Loan to ${borrower.trim()}',
                 createdAt: now,
                 updatedAt: now,
                 loanId: id,
@@ -244,9 +281,11 @@ extension Loans on AppController {
               );
         return l.saveLoan(loan, issuance: issue);
       },
-      message: 'Loan added',
+      message: '$label added',
       undo: true,
     );
+    if (ok) await confirmHapticIfEnabled();
+    return ok;
   }
 
   Future<bool> updateLoan(Loan reviewed, Loan value) => commit(
@@ -279,14 +318,11 @@ extension Loans on AppController {
     String note = '',
   }) async {
     final wasComplete = reviewed.completed(ledger);
-    final hadFinalLoanBadge = AdventureBadges.has(
-      ledger,
-      AdventureBadge.finalLoanRepayment,
-    );
+    final beforeEarned = PonPonMilestones.earned(ledger, now: clock());
     final now = clock().millisecondsSinceEpoch;
     final repayment = Entry(
       id: newId(),
-      kind: EntryKind.income,
+      kind: reviewed.repaymentKind,
       centavos: centavos,
       date: date,
       wallet: wallet,
@@ -305,14 +341,27 @@ extension Loans on AppController {
         result &&
         !wasComplete &&
         ledger.loan(reviewed.id)?.completed(ledger) == true;
-    if (completedNow) {
-      celebratedLoanId = reviewed.id;
-      showAdventureReward(
-        AdventureRewardKind.loanCompleted,
-        badge: hadFinalLoanBadge ? null : AdventureBadge.finalLoanRepayment,
-      );
-      publish();
-      await _hapticIfEnabled();
+    if (result) {
+      final newlyEarned = PonPonMilestones.earned(
+        ledger,
+        now: clock(),
+      ).difference(beforeEarned);
+      if (completedNow) {
+        celebratedLoanId = reviewed.id;
+        showMilestoneReward(
+          MilestoneRewardKind.loanCompleted,
+          milestone: newlyEarned.contains(PonPonMilestone.finalLoanRepayment)
+              ? PonPonMilestone.finalLoanRepayment
+              : newlyEarned.firstOrNull,
+        );
+        publish();
+      } else if (newlyEarned.isNotEmpty) {
+        showMilestoneReward(
+          MilestoneRewardKind.saved,
+          milestone: newlyEarned.first,
+        );
+      }
+      await confirmHapticIfEnabled();
     }
     return result;
   }
@@ -337,7 +386,7 @@ extension Loans on AppController {
         loan,
         Entry(
           id: previous.id,
-          kind: EntryKind.income,
+          kind: loan.repaymentKind,
           centavos: centavos,
           date: date,
           wallet: wallet,
@@ -382,6 +431,157 @@ extension Loans on AppController {
       return l.restoreLoanRepayment(entry.id, clock().millisecondsSinceEpoch);
     },
     message: 'Repayment restored',
+    undo: true,
+  );
+}
+
+extension Goals on AppController {
+  Future<bool> addGoal({
+    required String name,
+    required int targetCentavos,
+    int savedCentavos = 0,
+    String? targetDate,
+    String icon = 'savings',
+    String color = 'plum',
+  }) async {
+    final beforeEarned = PonPonMilestones.earned(ledger, now: clock());
+    final now = clock().millisecondsSinceEpoch;
+    final goal = SavingsGoal(
+      id: newId(),
+      name: name.trim(),
+      targetCentavos: targetCentavos,
+      savedCentavos: savedCentavos,
+      targetDate: targetDate,
+      icon: icon,
+      color: color,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final ok = await commit(
+      (l) => l.saveGoal(goal),
+      message: 'Savings goal added',
+      undo: true,
+    );
+    if (ok) {
+      final newlyEarned = PonPonMilestones.earned(
+        ledger,
+        now: clock(),
+      ).difference(beforeEarned);
+      if (goal.completed || newlyEarned.contains(PonPonMilestone.goalCompleted)) {
+        showMilestoneReward(
+          MilestoneRewardKind.goalCompleted,
+          milestone: newlyEarned.contains(PonPonMilestone.goalCompleted)
+              ? PonPonMilestone.goalCompleted
+              : newlyEarned.firstOrNull,
+        );
+      }
+      await confirmHapticIfEnabled();
+    }
+    return ok;
+  }
+
+  Future<bool> updateGoal(SavingsGoal reviewed, SavingsGoal value) async {
+    final beforeEarned = PonPonMilestones.earned(ledger, now: clock());
+    final wasComplete = reviewed.completed;
+    final ok = await commit(
+      (l) {
+        final current = l.goal(reviewed.id);
+        if (current == null || current.deleted || !sameGoal(current, reviewed)) {
+          throw const LedgerException(
+            'This goal changed. Review it again before saving.',
+          );
+        }
+        return l.saveGoal(
+          value.copy(updatedAt: max(clock().millisecondsSinceEpoch, current.updatedAt)),
+          editing: true,
+        );
+      },
+      message: 'Savings goal updated',
+      undo: true,
+    );
+    if (ok) {
+      final saved = ledger.goal(reviewed.id);
+      final newlyEarned = PonPonMilestones.earned(
+        ledger,
+        now: clock(),
+      ).difference(beforeEarned);
+      if (!wasComplete && saved?.completed == true) {
+        showMilestoneReward(
+          MilestoneRewardKind.goalCompleted,
+          milestone: newlyEarned.contains(PonPonMilestone.goalCompleted)
+              ? PonPonMilestone.goalCompleted
+              : newlyEarned.firstOrNull,
+        );
+      }
+      await confirmHapticIfEnabled();
+    }
+    return ok;
+  }
+
+  Future<bool> adjustGoalSaved(
+    SavingsGoal reviewed,
+    int deltaCentavos, {
+    required String message,
+  }) async {
+    final beforeEarned = PonPonMilestones.earned(ledger, now: clock());
+    final wasComplete = reviewed.completed;
+    final ok = await commit(
+      (l) {
+        final current = l.goal(reviewed.id);
+        if (current == null || current.deleted || !sameGoal(current, reviewed)) {
+          throw const LedgerException(
+            'This goal changed. Review it again before updating.',
+          );
+        }
+        final nextSaved = current.savedCentavos + deltaCentavos;
+        if (nextSaved < 0 || nextSaved > maxCentavos) {
+          throw LedgerException(
+            nextSaved < 0
+                ? 'Cannot withdraw more than currently earmarked.'
+                : 'Saved amount exceeds the supported limit.',
+          );
+        }
+        return l.saveGoal(
+          current.copy(
+            savedCentavos: nextSaved,
+            updatedAt: max(clock().millisecondsSinceEpoch, current.updatedAt),
+          ),
+          editing: true,
+        );
+      },
+      message: message,
+      undo: true,
+    );
+    if (ok) {
+      final saved = ledger.goal(reviewed.id);
+      final newlyEarned = PonPonMilestones.earned(
+        ledger,
+        now: clock(),
+      ).difference(beforeEarned);
+      if (!wasComplete && saved?.completed == true) {
+        showMilestoneReward(
+          MilestoneRewardKind.goalCompleted,
+          milestone: newlyEarned.contains(PonPonMilestone.goalCompleted)
+              ? PonPonMilestone.goalCompleted
+              : newlyEarned.firstOrNull,
+        );
+      }
+      await confirmHapticIfEnabled();
+    }
+    return ok;
+  }
+
+  Future<bool> removeGoal(SavingsGoal reviewed) => commit(
+    (l) {
+      final current = l.goal(reviewed.id);
+      if (current == null || current.deleted || !sameGoal(current, reviewed)) {
+        throw const LedgerException(
+          'This goal changed. Review it again before deleting.',
+        );
+      }
+      return l.removeGoal(reviewed.id, clock().millisecondsSinceEpoch);
+    },
+    message: 'Savings goal removed',
     undo: true,
   );
 }

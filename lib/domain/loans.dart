@@ -2,6 +2,8 @@ part of 'ledger.dart';
 
 enum LoanAction { issued, repayment }
 
+enum LoanDirection { lent, borrowed }
+
 const maxLoans = 100;
 
 class Loan {
@@ -14,6 +16,7 @@ class Loan {
     required this.alreadyRepaidCentavos,
     required this.createdAt,
     required this.updatedAt,
+    this.direction = LoanDirection.lent,
     this.dueDate,
     this.note = '',
     this.deletedAt,
@@ -22,9 +25,15 @@ class Loan {
   final String id, borrower, date, note;
   final int principalCentavos, alreadyRepaidCentavos, createdAt, updatedAt;
   final bool funded;
+  final LoanDirection direction;
   final String? dueDate;
   final int? deletedAt;
   bool get deleted => deletedAt != null;
+  bool get isPayable => direction == LoanDirection.borrowed;
+  EntryKind get issuanceKind =>
+      isPayable ? EntryKind.income : EntryKind.expense;
+  EntryKind get repaymentKind =>
+      isPayable ? EntryKind.expense : EntryKind.income;
 
   Loan copy({
     String? borrower,
@@ -33,6 +42,7 @@ class Loan {
     bool? funded,
     int? alreadyRepaidCentavos,
     int? updatedAt,
+    LoanDirection? direction,
     Object? dueDate = _keepLoanDueDate,
     String? note,
     Object? deletedAt = _keepLoanDeletedAt,
@@ -45,6 +55,7 @@ class Loan {
     alreadyRepaidCentavos: alreadyRepaidCentavos ?? this.alreadyRepaidCentavos,
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
+    direction: direction ?? this.direction,
     dueDate: identical(dueDate, _keepLoanDueDate)
         ? this.dueDate
         : dueDate as String?,
@@ -63,6 +74,7 @@ class Loan {
     'note': note,
     'funded': funded,
     'alreadyRepaidCentavos': alreadyRepaidCentavos,
+    if (direction != LoanDirection.lent) 'direction': direction.name,
     'createdAt': createdAt,
     'updatedAt': updatedAt,
     'deletedAt': deletedAt,
@@ -85,6 +97,15 @@ class Loan {
       max: principal,
     );
     final funded = boolField(map, 'funded');
+    final rawDirection = map['direction'];
+    final direction = rawDirection == null
+        ? LoanDirection.lent
+        : LoanDirection.values
+              .where((item) => item.name == rawDirection)
+              .firstOrNull;
+    if (direction == null) {
+      throw const LedgerException('A loan direction is invalid.');
+    }
     final createdAt = intField(map, 'createdAt', max: 9000000000000000);
     final updatedAt = intField(map, 'updatedAt', max: 9000000000000000);
     if (id.length > 32 ||
@@ -98,6 +119,7 @@ class Loan {
       borrower: borrower,
       principalCentavos: principal,
       date: date,
+      direction: direction,
       dueDate: dueDate,
       note: stringField(map, 'note', max: 500),
       funded: funded,

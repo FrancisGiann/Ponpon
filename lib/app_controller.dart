@@ -7,11 +7,13 @@ import 'package:flutter/services.dart';
 import 'data/native_bridge.dart';
 import 'data/storage.dart';
 import 'data/coordinated_store.dart';
-import 'domain/adventure.dart';
 import 'domain/ledger.dart';
+import 'domain/milestones.dart';
 import 'domain/transfer_preview.dart';
 
 part 'app_features.dart';
+
+enum FeedbackTone { success, warning, info }
 
 class AppController extends ChangeNotifier {
   AppController({required this.store, this.bridge, DateTime Function()? clock})
@@ -31,34 +33,57 @@ class AppController extends ChangeNotifier {
   bool _writingDraft = false;
   String? _feedback;
   int _feedbackSequence = 0;
+  FeedbackTone feedbackTone = FeedbackTone.success;
   String? get feedback => _feedback;
   int get feedbackId => _feedbackSequence;
   set feedback(String? value) {
     _feedback = value;
+    feedbackTone = FeedbackTone.success;
     _feedbackSequence++;
+  }
+
+  void notifyFeedback(
+    String? value, {
+    bool undo = false,
+    FeedbackTone tone = FeedbackTone.success,
+  }) {
+    _feedback = value;
+    feedbackUndo = undo;
+    feedbackTone = tone;
+    _feedbackSequence++;
+    notifyListeners();
   }
 
   bool feedbackUndo = false;
   bool entryVisible = false;
   bool repeatOpening = false;
+  bool hideBalances = false;
   String? celebratedLoanId;
-  AdventureRewardEvent? adventureReward;
-  int _adventureRewardSequence = 0;
+  MilestoneRewardEvent? milestoneReward;
+  int _milestoneRewardSequence = 0;
   void publish() => notifyListeners();
 
-  void showAdventureReward(AdventureRewardKind kind, {AdventureBadge? badge}) {
-    if (ledger.preferences.visualStyle != VisualStyle.adventure) return;
-    adventureReward = AdventureRewardEvent(
-      id: ++_adventureRewardSequence,
+  void toggleHideBalances() {
+    hideBalances = !hideBalances;
+    notifyListeners();
+  }
+
+  void showMilestoneReward(
+    MilestoneRewardKind kind, {
+    PonPonMilestone? milestone,
+  }) {
+    if (ledger.preferences.visualStyle != VisualStyle.premium) return;
+    milestoneReward = MilestoneRewardEvent(
+      id: ++_milestoneRewardSequence,
       kind: kind,
-      badge: badge,
+      milestone: milestone,
     );
     notifyListeners();
   }
 
-  void clearAdventureReward(int id) {
-    if (adventureReward?.id == id) {
-      adventureReward = null;
+  void clearMilestoneReward(int id) {
+    if (milestoneReward?.id == id) {
+      milestoneReward = null;
       notifyListeners();
     }
   }
@@ -73,6 +98,24 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> hapticIfEnabled() => _hapticIfEnabled();
+
+  Future<void> selectionHapticIfEnabled() async {
+    if (!ledger.preferences.haptics) return;
+    try {
+      await HapticFeedback.selectionClick();
+    } catch (_) {
+      // Selection haptics are optional when unsupported by the platform.
+    }
+  }
+
+  Future<void> confirmHapticIfEnabled() async {
+    if (!ledger.preferences.haptics) return;
+    try {
+      await HapticFeedback.mediumImpact();
+    } catch (_) {
+      // Confirm haptics are optional when unsupported by the platform.
+    }
+  }
 
   Future<void> initialize() async {
     final result = await store.load();
@@ -152,7 +195,7 @@ class AppController extends ChangeNotifier {
       if (loaded.ledger.encode() != ledger.encode()) {
         feedback = null;
         feedbackUndo = false;
-        adventureReward = null;
+        milestoneReward = null;
       }
       ledger = loaded.ledger;
       _normalizeRepeatDraftReferences();
@@ -185,7 +228,7 @@ class AppController extends ChangeNotifier {
     feedbackUndo = false;
     try {
       ledger = (await store.load()).ledger;
-      adventureReward = null;
+      milestoneReward = null;
       _normalizeRepeatDraftReferences();
       await _sync();
     } catch (_) {
@@ -444,12 +487,7 @@ class AppController extends ChangeNotifier {
       return false;
     }
     // commit marks busy synchronously, so a second tap cannot reach another write.
-    final unlocksFirstEntry =
-        current.editingId == null &&
-        next.adjustment == null &&
-        next.billId == null &&
-        next.loanId == null &&
-        !AdventureBadges.has(ledger, AdventureBadge.firstEntry);
+    final beforeEarned = PonPonMilestones.earned(ledger, now: clock());
     final result = await commit(
       (l) {
         var prepared = l;
@@ -492,11 +530,19 @@ class AppController extends ChangeNotifier {
       } catch (_) {
         /* The committed ID prevents a replay after restart. */
       }
-      showAdventureReward(
-        AdventureRewardKind.saved,
-        badge: unlocksFirstEntry ? AdventureBadge.firstEntry : null,
+      final newlyEarned = PonPonMilestones.earned(
+        ledger,
+        now: clock(),
+      ).difference(beforeEarned);
+      final unlockedMilestone =
+          newlyEarned.contains(PonPonMilestone.firstEntry)
+          ? PonPonMilestone.firstEntry
+          : newlyEarned.firstOrNull;
+      showMilestoneReward(
+        MilestoneRewardKind.saved,
+        milestone: unlockedMilestone,
       );
-      await _hapticIfEnabled();
+      await confirmHapticIfEnabled();
       notifyListeners();
     }
     return result;
@@ -509,7 +555,7 @@ class AppController extends ChangeNotifier {
     );
     if (result) {
       celebratedLoanId = null;
-      adventureReward = null;
+      milestoneReward = null;
       publish();
     }
     return result;
@@ -549,8 +595,8 @@ class AppController extends ChangeNotifier {
       );
     });
     if (result && previousStyle != value.visualStyle) {
-      final event = adventureReward;
-      if (event != null) clearAdventureReward(event.id);
+      final event = milestoneReward;
+      if (event != null) clearMilestoneReward(event.id);
     }
     return result;
   }
@@ -750,7 +796,7 @@ class AppController extends ChangeNotifier {
       await store.saveRestoreRecovery(ledger);
       await store.save(preview.ledger);
       ledger = preview.ledger;
-      adventureReward = null;
+      milestoneReward = null;
       feedback =
           '${preview.added} entries restored · ${preview.skipped} already present';
       feedbackUndo = false;
@@ -791,6 +837,7 @@ class AppController extends ChangeNotifier {
     _feedback = null;
     _feedbackSequence++;
     feedbackUndo = false;
+    feedbackTone = FeedbackTone.success;
     notifyListeners();
   }
 }

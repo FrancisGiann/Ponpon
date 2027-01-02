@@ -5,13 +5,17 @@ part 'wallet.dart';
 part 'allowance.dart';
 part 'bills.dart';
 part 'loans.dart';
+part 'goals.dart';
 
-const schemaVersion = 6;
+const schemaVersion = 7;
 const _keepAllowance = Object();
 const _keepBillPaymentCount = Object();
 const _keepBillDeletedAt = Object();
 const _keepLoanDueDate = Object();
 const _keepLoanDeletedAt = Object();
+const _keepGoalTargetDate = Object();
+const _keepGoalDeletedAt = Object();
+const _keepCategoryColor = Object();
 const maxCentavos = 99999999999;
 const maxBackupBytes = 5 * 1024 * 1024;
 
@@ -159,26 +163,48 @@ class Category {
     required this.name,
     required this.icon,
     this.archived = false,
-  });
+    EntryKind? kind,
+    this.color,
+    // ignore: prefer_initializing_formals
+  }) : _kind = kind;
   final String id;
   final String name;
   final String icon;
   final bool archived;
-  // Existing category IDs and records stay intact. The income pictogram also
-  // classifies user-created income categories without a backup schema change.
-  bool get isIncome => id == 'income' || icon == 'income';
-  Category copy({String? name, String? icon, bool? archived}) => Category(
+  final EntryKind? _kind;
+  final String? color;
+  EntryKind get kind =>
+      _kind ??
+      ((id == 'income' || icon == 'income')
+          ? EntryKind.income
+          : EntryKind.expense);
+  // Preserves v6 category IDs/icons while letting new income categories pick any icon.
+  bool get isIncome => kind == EntryKind.income;
+  Category copy({
+    String? name,
+    String? icon,
+    bool? archived,
+    EntryKind? kind,
+    Object? color = _keepCategoryColor,
+  }) => Category(
     id: id,
     name: name ?? this.name,
     icon: icon ?? this.icon,
     archived: archived ?? this.archived,
+    kind: kind ?? this.kind,
+    color: identical(color, _keepCategoryColor) ? this.color : color as String?,
   );
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'name': name,
-    'icon': icon,
-    'archived': archived,
-  };
+  Map<String, dynamic> toJson() {
+    final legacyIncome = id == 'income' || icon == 'income';
+    return {
+      'id': id,
+      'name': name,
+      'icon': icon,
+      'archived': archived,
+      if (isIncome != legacyIncome) 'kind': kind.name,
+      if (color != null) 'color': color,
+    };
+  }
   factory Category.fromJson(dynamic value) {
     final map = object(value);
     final name = stringField(map, 'name', max: 30).trim();
@@ -187,30 +213,55 @@ class Category {
     if (!categoryIcons.contains(icon)) {
       throw const LedgerException('A category icon is unknown.');
     }
+    final rawKind = map['kind'];
+    final EntryKind? kind;
+    if (rawKind == null) {
+      kind = null;
+    } else if (rawKind == EntryKind.expense.name) {
+      kind = EntryKind.expense;
+    } else if (rawKind == EntryKind.income.name) {
+      kind = EntryKind.income;
+    } else {
+      throw const LedgerException('A category kind is invalid.');
+    }
+    final color = map['color'] == null
+        ? null
+        : stringField(map, 'color', max: 20);
+    if (color != null && !walletColors.contains(color)) {
+      throw const LedgerException('A category color is invalid.');
+    }
     return Category(
       id: idField(map, 'id'),
       name: name,
       icon: icon,
       archived: boolField(map, 'archived'),
+      kind: kind,
+      color: color,
     );
   }
 }
 
 const categoryIcons = [
   'food',
+  'coffee',
   'travel',
   'bills',
+  'utilities',
   'shopping',
   'health',
+  'fitness',
   'fun',
   'home',
+  'school',
+  'work',
+  'tech',
+  'pets',
+  'gift',
+  'savings',
   'income',
   'other',
-  'school',
 ];
-List<String> categoryIconsFor(Category category) => categoryIcons
-    .where((icon) => category.isIncome ? icon == 'income' : icon != 'income')
-    .toList(growable: false);
+List<String> categoryIconsFor(Category category) => categoryIcons;
 const schoolSuppliesCategory = Category(
   id: 'school_supplies',
   name: 'School supplies',
@@ -443,10 +494,7 @@ class Entry {
     }
     if (loanId != null &&
         (loanId.length > 32 ||
-            kind !=
-                (loanAction == LoanAction.issued
-                    ? EntryKind.expense
-                    : EntryKind.income) ||
+            (kind != EntryKind.expense && kind != EntryKind.income) ||
             origin != null ||
             billId != null ||
             adjustment != null)) {
@@ -485,7 +533,7 @@ enum VisualStyle {
   moss,
   clay,
   graphite,
-  adventure,
+  premium,
 }
 
 class Preferences {
@@ -566,13 +614,15 @@ class Preferences {
         quick.toSet().length != quick.length) {
       throw const LedgerException('The preferred wallets are invalid.');
     }
+    final rawStyle = map['visualStyle'];
+    final mappedStyle = rawStyle == 'adventure' ? 'premium' : rawStyle;
     return Preferences(
       quickWallets: List<String>.unmodifiable(quick),
       welcomed: boolField(map, 'welcomed'),
       theme: theme,
       visualStyle:
           VisualStyle.values
-              .where((style) => style.name == map['visualStyle'])
+              .where((style) => style.name == mappedStyle)
               .firstOrNull ??
           VisualStyle.original,
       reduceMotion: boolField(map, 'reduceMotion'),
@@ -608,6 +658,8 @@ class Change {
     this.afterBill,
     this.billPaymentCount = 0,
     this.billPaymentFingerprint,
+    this.beforeGoal,
+    this.afterGoal,
   });
   final Entry? before;
   final Entry? after;
@@ -616,11 +668,14 @@ class Change {
   final Bill? beforeBill, afterBill;
   final int billPaymentCount;
   final String? billPaymentFingerprint;
+  final SavingsGoal? beforeGoal, afterGoal;
   bool get isLoanChange => beforeLoan != null || afterLoan != null;
   bool get isBillChange => beforeBill != null || afterBill != null;
+  bool get isGoalChange => beforeGoal != null || afterGoal != null;
   Map<String, dynamic> toJson() => {
     if (isLoanChange) 'type': 'loan',
     if (isBillChange) 'type': 'bill',
+    if (isGoalChange) 'type': 'goal',
     'before': before?.toJson(),
     'after': after?.toJson(),
     if (beforeLoan != null) 'beforeLoan': beforeLoan!.toJson(),
@@ -631,6 +686,8 @@ class Change {
     if (isBillChange) 'billPaymentCount': billPaymentCount,
     if (billPaymentFingerprint != null)
       'billPaymentFingerprint': billPaymentFingerprint,
+    if (beforeGoal != null) 'beforeGoal': beforeGoal!.toJson(),
+    if (afterGoal != null) 'afterGoal': afterGoal!.toJson(),
   };
   factory Change.fromJson(dynamic value) {
     final map = object(value);
@@ -689,6 +746,19 @@ class Change {
         afterLoan: afterLoan,
         loanEntryIds: List.unmodifiable(rawIds.cast<String>()),
       );
+    }
+    if (map['type'] == 'goal') {
+      final beforeGoal = map['beforeGoal'] == null
+          ? null
+          : SavingsGoal.fromJson(map['beforeGoal']);
+      final afterGoal = map['afterGoal'] == null
+          ? null
+          : SavingsGoal.fromJson(map['afterGoal']);
+      if (afterGoal == null ||
+          (beforeGoal != null && beforeGoal.id != afterGoal.id)) {
+        throw const LedgerException('A savings goal change record is invalid.');
+      }
+      return Change(beforeGoal: beforeGoal, afterGoal: afterGoal);
     }
     if (map.containsKey('type')) {
       throw const LedgerException('A change record type is invalid.');
@@ -756,6 +826,7 @@ class Ledger {
     List<Wallet> wallets = Wallet.values,
     List<Bill> bills = const [],
     List<Loan> loans = const [],
+    List<SavingsGoal> goals = const [],
     this.allowance,
   }) : categories = List.unmodifiable(categories),
        entries = List.unmodifiable(entries),
@@ -765,7 +836,8 @@ class Ledger {
        changes = List.unmodifiable(changes),
        wallets = List.unmodifiable(wallets),
        bills = List.unmodifiable(bills),
-       loans = List.unmodifiable(loans);
+       loans = List.unmodifiable(loans),
+       goals = List.unmodifiable(goals);
   factory Ledger.empty() => Ledger(
     categories: defaultCategories,
     entries: [],
@@ -782,15 +854,31 @@ class Ledger {
   final AllowanceSchedule? allowance;
   final List<Bill> bills;
   final List<Loan> loans;
+  final List<SavingsGoal> goals;
   Bill? bill(String id) => bills.where((b) => b.id == id).firstOrNull;
   Loan? loan(String id) => loans.where((value) => value.id == id).firstOrNull;
+  SavingsGoal? goal(String id) => goals.where((g) => g.id == id).firstOrNull;
   late final List<Loan> activeLoans = List.unmodifiable(
     loans.where((l) => !l.deleted),
   );
-  int get outstandingLoanPrincipal =>
-      activeLoans.fold(0, (sum, loan) => sum + loan.remainingCentavos(this));
+  late final List<SavingsGoal> activeGoals = List.unmodifiable(
+    goals.where((g) => !g.deleted),
+  );
+  int get totalEarmarkedCentavos => activeGoals
+      .where((g) => !g.archived)
+      .fold(0, (sum, g) => sum + g.savedCentavos);
+  int get unallocatedBalance => activeWalletBalance - totalEarmarkedCentavos;
+  int get outstandingReceivablePrincipal => activeLoans
+      .where((loan) => loan.direction == LoanDirection.lent)
+      .fold(0, (sum, loan) => sum + loan.remainingCentavos(this));
+  int get outstandingPayablePrincipal => activeLoans
+      .where((loan) => loan.direction == LoanDirection.borrowed)
+      .fold(0, (sum, loan) => sum + loan.remainingCentavos(this));
+  int get outstandingLoanPrincipal => outstandingReceivablePrincipal;
   int get loanProjectionBalance =>
-      activeWalletBalance + outstandingLoanPrincipal;
+      activeWalletBalance +
+      outstandingReceivablePrincipal -
+      outstandingPayablePrincipal;
   late final Map<String, Set<String>> _paidBillDates = () {
     final dates = <String, Set<String>>{};
     for (final entry in active) {
@@ -903,6 +991,7 @@ class Ledger {
     List<Wallet>? wallets,
     List<Bill>? bills,
     List<Loan>? loans,
+    List<SavingsGoal>? goals,
     Object? allowance = _keepAllowance,
   }) => Ledger(
     categories: categories ?? this.categories,
@@ -914,6 +1003,7 @@ class Ledger {
     wallets: wallets ?? this.wallets,
     bills: bills ?? this.bills,
     loans: loans ?? this.loans,
+    goals: goals ?? this.goals,
     allowance: identical(allowance, _keepAllowance)
         ? this.allowance
         : allowance as AllowanceSchedule?,
@@ -946,8 +1036,8 @@ class Ledger {
         for (final e in entries.where((e) => !e.deleted)) {
           if (e.loanId != null) {
             if (e.wallet == wallet) {
-              if (e.loanAction == LoanAction.issued) loaned += e.centavos;
-              if (e.loanAction == LoanAction.repayment) repaid += e.centavos;
+              if (e.kind == EntryKind.expense) loaned += e.centavos;
+              if (e.kind == EntryKind.income) repaid += e.centavos;
             }
           } else if (e.adjustment != null) {
             if (e.wallet == wallet) adjustments += e.adjustment!.difference;
@@ -1020,7 +1110,7 @@ class Ledger {
                     .fold(0, (sum, e) => sum + e.centavos);
       if (origin == null ||
           origin.deleted ||
-          next.kind != EntryKind.income ||
+          next.kind != origin.repaymentKind ||
           paidElsewhere + next.centavos > origin.principalCentavos ||
           previous != null && previous.loanId != next.loanId) {
         throw const LedgerException(
@@ -1104,6 +1194,7 @@ class Ledger {
       if (previous == null ||
           previous.deleted ||
           issuance != null ||
+          value.direction != previous.direction ||
           value.funded != previous.funded ||
           value.alreadyRepaidCentavos != previous.alreadyRepaidCentavos) {
         throw const LedgerException(
@@ -1129,10 +1220,12 @@ class Ledger {
       Entry.fromJson(issuance.toJson());
       if (issuance.loanId != value.id ||
           issuance.loanAction != LoanAction.issued ||
+          issuance.kind != value.issuanceKind ||
           issuance.centavos != value.principalCentavos ||
           issuance.date != value.date ||
           wallet(issuance.wallet)?.archived != false ||
-          calculate(issuance.wallet).balance < issuance.centavos) {
+          (value.direction == LoanDirection.lent &&
+              calculate(issuance.wallet).balance < issuance.centavos)) {
         throw const LedgerException(
           'Choose a wallet with enough funds for this loan.',
         );
@@ -1244,25 +1337,37 @@ class Ledger {
 
   Ledger putLoanRepayment(Loan reviewed, Entry repayment) {
     final current = loan(reviewed.id);
+    final existing = entry(repayment.id);
     if (current == null ||
         current.deleted ||
         !sameLoan(current, reviewed) ||
         repayment.loanId != current.id ||
         repayment.loanAction != LoanAction.repayment ||
-        repayment.kind != EntryKind.income ||
+        repayment.kind != current.repaymentKind ||
         repayment.centavos >
             current.remainingCentavos(this) +
-                (entry(repayment.id)?.deleted == false
-                    ? entry(repayment.id)!.centavos
-                    : 0) ||
+                (existing?.deleted == false ? existing!.centavos : 0) ||
         wallet(repayment.wallet)?.archived != false) {
       throw const LedgerException(
         'This loan changed or the repayment is invalid.',
       );
     }
+    if (current.isPayable) {
+      final walletBefore = calculate(repayment.wallet).balance +
+          (existing != null &&
+                  !existing.deleted &&
+                  existing.wallet == repayment.wallet
+              ? existing.centavos
+              : 0);
+      if (walletBefore < repayment.centavos) {
+        throw const LedgerException(
+          'Choose a wallet with enough funds for this repayment.',
+        );
+      }
+    }
     return put(
       repayment,
-      editing: entry(repayment.id) != null,
+      editing: existing != null,
       loanCorrection: true,
     );
   }
@@ -1300,8 +1405,11 @@ class Ledger {
     final origin = loan(before.loanId!);
     if (origin == null ||
         origin.deleted ||
+        before.kind != origin.repaymentKind ||
         origin.remainingCentavos(this) < before.centavos ||
-        wallet(before.wallet)?.archived != false) {
+        wallet(before.wallet)?.archived != false ||
+        (origin.isPayable &&
+            calculate(before.wallet).balance < before.centavos)) {
       throw const LedgerException('This repayment cannot be restored.');
     }
     final after = before.withDeletion(null);
@@ -1404,6 +1512,24 @@ class Ledger {
       throw const LedgerException('There is no transaction change to undo.');
     }
     final change = changes.last;
+    if (change.isGoalChange) {
+      final afterGoal = change.afterGoal!;
+      if (!sameGoal(goal(afterGoal.id), afterGoal)) {
+        throw const LedgerException(
+          'This savings goal changed again. Review it in Goals.',
+        );
+      }
+      final restored =
+          change.beforeGoal ??
+          afterGoal.copy(
+            updatedAt: max(now, afterGoal.updatedAt),
+            deletedAt: max(now, afterGoal.updatedAt),
+          );
+      return copy(
+        goals: [...goals.where((g) => g.id != afterGoal.id), restored],
+        changes: changes.sublist(0, changes.length - 1),
+      );
+    }
     if (change.isLoanChange) {
       final afterLoan = change.afterLoan;
       if (afterLoan == null || !sameLoan(loan(afterLoan.id), afterLoan)) {
@@ -1505,6 +1631,48 @@ class Ledger {
     );
   }
 
+  Ledger saveGoal(SavingsGoal value, {bool editing = false}) {
+    SavingsGoal.fromJson(value.toJson());
+    final previous = goal(value.id);
+    if (editing) {
+      if (previous == null || previous.deleted) {
+        throw const LedgerException(
+          'This savings goal is no longer available.',
+        );
+      }
+    } else if (previous != null || activeGoals.length >= maxGoals) {
+      throw const LedgerException(
+        'Keep up to 100 active savings goals.',
+      );
+    }
+    return copy(
+      goals: [...goals.where((g) => g.id != value.id), value],
+      changes: [
+        ...changes,
+        Change(beforeGoal: previous, afterGoal: value),
+      ].reversed.take(30).toList().reversed.toList(),
+    );
+  }
+
+  Ledger removeGoal(String id, int now) {
+    final before = goal(id);
+    if (before == null || before.deleted) return this;
+    final after = before.copy(
+      updatedAt: max(now, before.updatedAt),
+      deletedAt: max(now, before.updatedAt),
+    );
+    return copy(
+      goals: [
+        for (final g in goals)
+          if (g.id == id) after else g,
+      ],
+      changes: [
+        ...changes,
+        Change(beforeGoal: before, afterGoal: after),
+      ].reversed.take(30).toList().reversed.toList(),
+    );
+  }
+
   Map<String, dynamic> toJson() => {
     'application': 'pocket_entry',
     'schemaVersion': schemaVersion,
@@ -1515,12 +1683,71 @@ class Ledger {
     'allowance': allowance?.toJson(),
     'bills': bills.map((b) => b.toJson()).toList(),
     'loans': loans.map((loan) => loan.toJson()).toList(),
+    if (goals.isNotEmpty) 'goals': goals.map((g) => g.toJson()).toList(),
     'openings': {for (final w in wallets) w.name: openings[w] ?? 0},
     'budgets': budgets,
     'preferences': preferences.toJson(),
     'changes': changes.map((c) => c.toJson()).toList(),
   };
   String encode() => jsonEncode(toJson());
+
+  static String _csvCell(String value) {
+    if (value.contains(',') ||
+        value.contains('"') ||
+        value.contains('\n') ||
+        value.contains('\r')) {
+      return '"${value.replaceAll('"', '""')}"';
+    }
+    return value;
+  }
+
+  String encodeCsv({Iterable<Entry>? entries}) {
+    final rows = entries ?? active;
+    final out = StringBuffer(
+      'Date,Kind,Amount (PHP),Category,Wallet,Destination Wallet,Note,Reference\r\n',
+    );
+    for (final e in rows) {
+      final kindLabel = switch (e.kind) {
+        EntryKind.expense => 'Expense',
+        EntryKind.income => 'Income',
+        EntryKind.transfer => 'Transfer',
+      };
+      final loanOrigin = e.loanId == null ? null : loan(e.loanId!);
+      final categoryLabel = loanOrigin != null
+          ? (e.loanAction == LoanAction.issued
+                ? (loanOrigin.isPayable
+                      ? 'Borrowed from ${loanOrigin.borrower}'
+                      : 'Loan to ${loanOrigin.borrower}')
+                : (loanOrigin.isPayable
+                      ? 'Paid back ${loanOrigin.borrower}'
+                      : 'Repayment from ${loanOrigin.borrower}'))
+          : e.adjustment != null
+          ? 'Balance adjustment'
+          : e.kind == EntryKind.transfer
+          ? 'Transfer'
+          : (category(e.categoryId)?.name ?? '');
+      final walletLabel = wallet(e.wallet)?.label ?? e.wallet.id;
+      final destLabel = e.toWallet == null
+          ? ''
+          : (wallet(e.toWallet)?.label ?? e.toWallet!.id);
+      final amountText = (e.centavos / 100).toStringAsFixed(2);
+      out.write(
+        [
+          _csvCell(e.date),
+          _csvCell(kindLabel),
+          _csvCell(amountText),
+          _csvCell(categoryLabel),
+          _csvCell(walletLabel),
+          _csvCell(destLabel),
+          _csvCell(e.note),
+          _csvCell(e.id),
+        ].join(','),
+      );
+      out.write('\r\n');
+    }
+    return out.toString();
+  }
+
   factory Ledger.decode(String text) {
     if (utf8.encode(text).length > maxBackupBytes) {
       throw const LedgerException('Choose a Ponpon backup smaller than 5 MB.');
@@ -1544,11 +1771,12 @@ class Ledger {
     if (version == 1) map = migrateV1(map);
     if (version == 1 || version == 2) {
       map = migrateV2(map);
-    } else if (version == 5) {
+    } else if (version == 5 || version == 6) {
       map = {
         ...map,
         'schemaVersion': schemaVersion,
         'loans': map['loans'] ?? <dynamic>[],
+        'goals': map['goals'] ?? <dynamic>[],
       };
     } else if (version != 3 && version != 4 && version != schemaVersion) {
       throw const LedgerException(
@@ -1621,6 +1849,18 @@ class Ledger {
     if (loans.map((loan) => loan.id).toSet().length != loans.length) {
       throw const LedgerException('The backup contains duplicate loans.');
     }
+    final rawGoals = map['goals'] ?? <dynamic>[];
+    if (rawGoals is! List || rawGoals.length > 500) {
+      throw const LedgerException('The backup has too many savings goal records.');
+    }
+    final goals = rawGoals.map(SavingsGoal.fromJson).toList();
+    if (goals.map((g) => g.id).toSet().length != goals.length) {
+      throw const LedgerException('The backup contains duplicate savings goals.');
+    }
+    if (goals.where((g) => !g.deleted).length > maxGoals) {
+      throw const LedgerException('Keep up to 100 active savings goals.');
+    }
+    final goalIds = goals.map((g) => g.id).toSet();
     if (categories.map((c) => c.id).toSet().length != categories.length ||
         entries.map((e) => e.id).toSet().length != entries.length) {
       throw const LedgerException('The backup contains duplicate identifiers.');
@@ -1727,8 +1967,14 @@ class Ledger {
       if (loan.funded &&
               (issued.length != 1 ||
                   issued.single.centavos != loan.principalCentavos ||
-                  issued.single.date != loan.date) ||
+                  issued.single.date != loan.date ||
+                  issued.single.kind != loan.issuanceKind) ||
           !loan.funded && issued.isNotEmpty ||
+          activity.any(
+            (entry) =>
+                entry.loanAction == LoanAction.repayment &&
+                entry.kind != loan.repaymentKind,
+          ) ||
           loan.deleted && activity.any((entry) => !entry.deleted)) {
         throw const LedgerException('A loan has inconsistent activity.');
       }
@@ -1763,6 +2009,11 @@ class Ledger {
         throw const LedgerException(
           'A change references a missing loan activity.',
         );
+      }
+    }
+    for (final change in changes.where((change) => change.isGoalChange)) {
+      if (!goalIds.contains(change.afterGoal!.id)) {
+        throw const LedgerException('A change references a missing goal.');
       }
     }
     final openingMap = object(map['openings']);
@@ -1801,6 +2052,7 @@ class Ledger {
       allowance: allowance,
       bills: bills,
       loans: loans,
+      goals: goals,
       categories: categories,
       entries: entries,
       openings: openings,
@@ -1870,6 +2122,7 @@ RestorePreview previewRestore(Ledger current, Ledger imported) {
   final pristine =
       current.entries.isEmpty &&
       current.loans.isEmpty &&
+      current.goals.isEmpty &&
       current.allowance == null &&
       current.bills.isEmpty &&
       jsonEncode(current.wallets.map((w) => w.toJson()).toList()) ==
@@ -1967,6 +2220,17 @@ RestorePreview previewRestore(Ledger current, Ledger imported) {
       );
     }
   }
+  final goals = [...current.goals];
+  for (final value in imported.goals) {
+    final existing = current.goal(value.id);
+    if (existing == null) {
+      goals.add(value);
+    } else if (!sameGoal(existing, value)) {
+      throw const LedgerException(
+        'A savings goal differs from this backup. Nothing has been restored.',
+      );
+    }
+  }
   final budgets = {...current.budgets};
   for (final item in imported.budgets.entries) {
     if (budgets.containsKey(item.key) && budgets[item.key] != item.value) {
@@ -1985,6 +2249,7 @@ RestorePreview previewRestore(Ledger current, Ledger imported) {
     allowance: allowance,
     bills: bills,
     loans: loans,
+    goals: goals,
   );
   Ledger.decode(merged.encode());
   return RestorePreview(

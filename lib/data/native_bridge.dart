@@ -107,7 +107,14 @@ class NativeBridge {
               )
               .toList(),
       'categories': selected
-          .map((c) => {'id': c.id, 'name': c.name, 'icon': c.icon})
+          .map(
+            (c) => {
+              'id': c.id,
+              'name': c.name,
+              'icon': c.icon,
+              'kind': c.isIncome ? 'income' : 'expense',
+            },
+          )
           .toList(),
     };
     if (revision == null) {
@@ -125,10 +132,15 @@ class NativeBridge {
     }
   }
 
-  Future<bool> export(String text, String name) async =>
+  Future<bool> export(
+    String text,
+    String name, {
+    String mimeType = 'application/json',
+  }) async =>
       await channel.invokeMethod<bool>('exportBackup', {
         'text': text,
         'name': name,
+        'mimeType': mimeType,
       }) ??
       false;
   Future<String?> pickBackup() => channel.invokeMethod<String>('pickBackup');

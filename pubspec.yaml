@@ -15,11 +15,6 @@ dev_dependencies:
 flutter:
   uses-material-design: false
   assets:
-    - assets/adventure/overworld.png
-    - assets/adventure/pixel_companion.png
-    - assets/adventure/pixel_entry.png
-    - assets/adventure/pixel_bills.png
-    - assets/adventure/pixel_loans.png
     - assets/branding/ponpon-icon.png
     - assets/celebrations/bill_paid.png
     - assets/celebrations/bill_completed.png
